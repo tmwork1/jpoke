@@ -291,7 +291,7 @@ class MoveExecutor:
         Returns:
             bool: 対象がみがわり状態で、かつ使用者がみがわりを貫通しない場合True
         """
-        if not ctx.defender.has_volatile("みがわり"):
+        if ctx.defender is None or not ctx.defender.has_volatile("みがわり"):
             return False
         return self._events.emit(Event.ON_CHECK_HIT_SUBSTITUTE, ctx, True)
 
