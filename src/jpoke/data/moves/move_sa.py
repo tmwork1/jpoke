@@ -713,7 +713,6 @@ MOVES_SA: dict[MoveName, MoveData] = {
         handlers={},  # 追加効果なし
     ),
     "スキルスワップ": MoveData(
-        accuracy=None,  # 必中（命中判定自体が行われない）
         # まもるで防がれ、みがわりを貫通し、マジックコートで跳ね返されない
         flags={"bypass_substitute", "unreflectable"},
         handlers={
@@ -876,7 +875,6 @@ MOVES_SA: dict[MoveName, MoveData] = {
         },
     ),
     "スピードスワップ": MoveData(
-        accuracy=None,  # 必中
         # マジックコートで跳ね返されず、みがわりを貫通する
         flags={"unreflectable", "bypass_substitute"},
         handlers={
@@ -886,7 +884,6 @@ MOVES_SA: dict[MoveName, MoveData] = {
         }
     ),
     "スマートホーン": MoveData(
-        accuracy=None,  # 必中
         flags={"contact"},
         handlers={},  # 追加効果なし
     ),

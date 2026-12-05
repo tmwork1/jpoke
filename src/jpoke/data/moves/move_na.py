@@ -132,7 +132,6 @@ MOVES_NA: dict[MoveName, MoveData] = {
         }
     ),
     "なみだめ": MoveData(
-        accuracy=None,  # 必中
         flags={"unprotectable"},
         handlers={
             Event.ON_STATUS_HIT: h.MoveHandler(
@@ -159,7 +158,6 @@ MOVES_NA: dict[MoveName, MoveData] = {
         }
     ),
     "なりきり": MoveData(
-        accuracy=None,  # 必中
         flags={"unprotectable", "unreflectable", "bypass_substitute"},
         handlers={
             Event.ON_BEFORE_APPLY_MOVE: h.MoveHandler(
@@ -361,7 +359,6 @@ MOVES_NA: dict[MoveName, MoveData] = {
         }
     ),
     "ねむりごな": MoveData(
-        pp=16,  # champions基準（move_list.txt）。Gen9本家は15
         flags={"powder"},
         handlers={
             Event.ON_STATUS_HIT: h.MoveHandler(
