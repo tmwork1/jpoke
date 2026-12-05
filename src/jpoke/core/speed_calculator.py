@@ -175,7 +175,7 @@ class SpeedCalculator:
             行動順にソートされたポケモンのリスト
         """
         actives, speeds = [], []
-        for player, state in self.battle.player_states.items():
+        for index, state in enumerate(self.battle.states):
             if state.has_switched:
                 continue
 
@@ -186,7 +186,7 @@ class SpeedCalculator:
 
             # 技の優先度を取得
             command = state.next_command
-            move = self.battle.command_to_move(player, command)
+            move = self.battle.command_manager.resolve_move_at(index, command)
             move_priority = self.calc_move_priority(mon, move)
 
             # 後攻ティアを計算（0=通常, -1=あとだし等）

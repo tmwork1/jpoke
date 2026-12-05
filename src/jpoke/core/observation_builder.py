@@ -82,7 +82,7 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
     # （交代コマンドのみ選ばれ続け技が二度と使われない不具合の原因だった）。
     new.decision_random = battle.decision_random
     new.observer_index = seat
-    _mask(new, opponent)
+    _mask(new, 1 - seat)
     _replace_player(new, opponent, stub)
     new.from_observation = True
     return new
@@ -103,17 +103,17 @@ def _replace_player(battle: Battle, old: Player, new_player: Player) -> None:
     battle._player_states_map = dict(zip(battle.players, battle._player_states))
 
 
-def _mask(battle: Battle, player: Player):
+def _mask(battle: Battle, seat: int):
     """PlayerState インスタンスの情報を隠蔽する。
 
     Args:
         battle: Battle インスタンス
-        player: 隠蔽対象のプレイヤー
+        seat: 隠蔽対象の席 index
     """
     global OBSERVED_MOVE_INDEXES
     OBSERVED_MOVE_INDEXES = {}
 
-    state = battle.player_states[player]
+    state = battle.state(seat)
 
     # 場に出ているポケモンを特定する（交代前など active_index が未設定の局面もあるため
     # battle.actives/get_active は使わない。両者とも未設定なら例外を送出する仕様のため）。
@@ -131,7 +131,7 @@ def _mask(battle: Battle, player: Player):
     if battle.phase == "selection":
         return
 
-    _mask_command(battle, player)
+    _mask_command(battle, seat)
     return
 
 
@@ -245,8 +245,8 @@ def _mask_move(mon: Pokemon):
     mon.moves = new_moves
 
 
-def _mask_command(battle: Battle, player: Player):
-    state = battle.player_states[player]
+def _mask_command(battle: Battle, seat: int):
+    state = battle.state(seat)
     active = state.active
 
     # 予約済みコマンドをクリアする
@@ -259,7 +259,7 @@ def _mask_command(battle: Battle, player: Player):
     elif battle.phase == "switch":
         # 後攻でかつ生存している場合は技コマンドの予約が必要
         if (
-            battle.query.is_second_actor(player)
+            battle.query.is_second_actor_at(seat)
             and active.alive
         ):
             state.required_command_type = "move"

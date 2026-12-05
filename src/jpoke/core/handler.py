@@ -98,10 +98,9 @@ class RegisteredHandler:
         if isinstance(self.registered_subject, int):
             return  # 席 index はコピー前後で不変
 
-        player = old.get_player(self.registered_subject)  # 元のBattleからプレイヤーを特定
-        old_state = old.player_states[player]
-        team_index = old_state.team.index(self.registered_subject)
-        self.registered_subject = new.player_states[player].team[team_index]
+        index = old.index_of_mon(self.registered_subject)  # 元のBattleから席を特定
+        team_index = old.state(index).team.index(self.registered_subject)
+        self.registered_subject = new.state(index).team[team_index]
 
     def get_subject(self, battle: Battle) -> Pokemon | None:
         """ハンドラの主体となるポケモンを取得する。
@@ -113,6 +112,6 @@ class RegisteredHandler:
                 主体が席 index で場が空いている場合は None
         """
         if isinstance(self.registered_subject, int):
-            return battle.get_active(battle.players[self.registered_subject])
+            return battle.state(self.registered_subject).active
         else:
             return self.registered_subject

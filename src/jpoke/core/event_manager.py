@@ -162,7 +162,7 @@ class EventManager:
 
             # このハンドラの実行中に勝敗が確定した場合、以降の
             # （決着に無関係な別個体向けの）ハンドラは実行しない
-            if stop_if_winner_determined and self.battle.winner is not None:
+            if stop_if_winner_determined and self.battle.winner_index is not None:
                 break
 
         return value

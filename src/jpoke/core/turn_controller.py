@@ -77,10 +77,10 @@ class TurnController:
         Returns:
             勝者のPlayerインスタンス、勝負がついていない場合はNone
         """
-        if self.battle.winner is not None:
-            return self.battle.winner
+        if self.battle.winner_index is not None:
+            return self.battle.players[self.battle.winner_index]
 
-        TOD_scores = [state.tod_score() for state in self.battle.player_states.values()]
+        TOD_scores = [state.tod_score() for state in self.battle.states]
         if 0 in TOD_scores:
             loser_idx = TOD_scores.index(0)
             winner_idx = 1 - loser_idx
@@ -153,10 +153,10 @@ class TurnController:
 
     def _run_selection(self):
         with self.battle.phase_context("selection"):
-            for player in self.battle.players:
+            for index, player in enumerate(self.battle.players):
                 observed = self.battle.build_observation(player)
                 indexes = player.choose_selection(observed)
-                self.battle.player_states[player].selected_indexes = indexes
+                self.battle.state(index).selected_indexes = indexes
 
     def step(self, commands: dict[Player, Command]):
         """ターンを1つ進める。
@@ -172,7 +172,7 @@ class TurnController:
 
         # 引数のコマンドをスケジュールに追加する
         for player, cmd in commands.items():
-            self.battle.player_states[player].reserve_command(cmd)
+            self.battle.state(self.battle.index_of(player)).reserve_command(cmd)
 
         # 交代フェーズ
         self._run_switch_phase()
@@ -207,7 +207,7 @@ class TurnController:
         self.battle.turn += 1
         if self.battle.is_new_turn():
             self.action_order = []
-            for state in self.battle.player_states.values():
+            for state in self.battle.states:
                 state.reset_turn_state()
 
     def _discard_stale_commands(self):
@@ -234,7 +234,7 @@ class TurnController:
         """
         if not self.battle.is_new_turn():
             return
-        for state in self.battle.player_states.values():
+        for state in self.battle.states:
             if state.has_switched and state.command_reserved():
                 state.pop_command()
 
@@ -249,8 +249,8 @@ class TurnController:
             ポケモン参照が `actives` から消えてしまう。ループのたびに
             `self.battle.actives.index(attacker)` で交代後の場を引き直すと
             ValueError（値が見つからない）を起こすため、所属プレイヤーを
-            ポケモンの所有関係（`get_player`）から一度だけ解決し、以降は
-            プレイヤー・状態を使って処理する。
+            ポケモンの所有関係（`index_of_mon`）から一度だけ席 index に解決し、以降は
+            席 index・状態を使って処理する。
         """
         order = [
             self.battle.index_of_mon(attacker)
@@ -259,11 +259,10 @@ class TurnController:
         for idx in order:
             # ターン中に勝敗が既に確定している場合、残りのキュー済み交代は
             # 実行しない（瀕死による事前確定など、稀なケース向けの保険）。
-            if self.battle.winner is not None:
+            if self.battle.winner_index is not None:
                 break
 
-            player = self.battle.players[idx]
-            state = self.battle.player_states[player]
+            state = self.battle.state(idx)
 
             # だっしゅつパックによる交代フラグを用意
             interrupt = Interrupt.ejectpack_on_switch(idx)
@@ -279,7 +278,7 @@ class TurnController:
 
                     # 交代を実行
                     new = state.team[command.index]
-                    self.battle.run_switch(player, new)
+                    self._switch.run_switch_at(idx, new)
 
                 # だっしゅつパックによる割り込みフラグをフェーズに合わせて設定
                 self._switch.override_ejectpack_interrupt(interrupt)
@@ -312,8 +311,7 @@ class TurnController:
             return
 
         for index in self.action_order:
-            player = self.battle.players[index]
-            state = self.battle.player_states[player]
+            state = self.battle.state(index)
             if not state.command_reserved():
                 continue
 
@@ -334,8 +332,7 @@ class TurnController:
             return
 
         for index in self.action_order:
-            player = self.battle.players[index]
-            state = self.battle.player_states[player]
+            state = self.battle.state(index)
             if not state.command_reserved():
                 continue
 
@@ -380,8 +377,7 @@ class TurnController:
             return
 
         for index in self.action_order:
-            player = self.battle.players[index]
-            state = self.battle.player_states[player]
+            state = self.battle.state(index)
             if not state.command_reserved():
                 continue
 
@@ -390,14 +386,14 @@ class TurnController:
             if not command.is_move or mon.fainted:
                 continue
 
-            move = self.battle.command_to_move(player, command)
+            move = self.battle.command_manager.resolve_move_at(index, command)
             move.register_handlers(self._events, mon)
             try:
                 self._events.emit(Event.ON_BEFORE_MOVE, EventContext(source=mon))
             finally:
                 move.unregister_handlers(self._events, mon)
 
-    def _resolve_action_interrupts(self, player: Player):
+    def _resolve_action_interrupts(self, index: int):
         """1つの行動枠に付随する割り込み交代（だっしゅつボタン・ききかいひ・交代技・
         だっしゅつパック）を解決する。
 
@@ -407,8 +403,8 @@ class TurnController:
         同じ解決シーケンスをもう一度通すためのもの。
 
         Args:
-            player: 今の行動枠のプレイヤー（だっしゅつパックの割り込みフラグを
-                フェーズ・プレイヤーに合わせて設定するために使う）
+            index: 今の行動枠の席 index（だっしゅつパックの割り込みフラグを
+                フェーズ・席に合わせて設定するために使う）
         """
         # だっしゅつボタンによる交代
         self._switch.run_interrupt_switch(Interrupt.EJECTBUTTON)
@@ -420,9 +416,7 @@ class TurnController:
         self._switch.run_interrupt_switch(Interrupt.PIVOT)
 
         # だっしゅつパックによる割り込みフラグをフェーズに合わせて設定
-        interrupt = Interrupt.ejectpack_on_after_move(
-            self.battle.index_of(player)
-        )
+        interrupt = Interrupt.ejectpack_on_after_move(index)
         self._switch.override_ejectpack_interrupt(interrupt)
 
         # だっしゅつパックによる交代
@@ -434,11 +428,10 @@ class TurnController:
             # ターン中に勝敗が既に確定している場合、残りのキュー済み行動
             # （さいはい等の割り込みで先に決着がついた後に残っている本来の
             # 行動コマンドなど）は実行しない。
-            if self.battle.winner is not None:
+            if self.battle.winner_index is not None:
                 break
 
-            player = self.battle.players[index]
-            state = self.battle.player_states[player]
+            state = self.battle.state(index)
 
             if state.has_switched:
                 # ききかいひ・だっしゅつパックなどの割り込み交代によって、この
@@ -458,23 +451,23 @@ class TurnController:
                     continue
 
                 # 技を実行
-                move = self.battle.command_to_move(player, command)
+                move = self.battle.command_manager.resolve_move_at(index, command)
                 self.battle.run_move(attacker, move)
                 acted_this_slot = True
 
                 # 今の技の実行で勝敗が確定した場合、割り込み交代を含め
                 # このターンの残りの処理は行わない。
-                if self.battle.winner is not None:
+                if self.battle.winner_index is not None:
                     break
 
-            self._resolve_action_interrupts(player)
+            self._resolve_action_interrupts(index)
 
             # 今の行動枠で実際に技を実行した場合のみ、その行動（技実行 +
             # 上記一連の割り込み交代）が完全に終わった直後のフックを発火する
             # （おどりこ用。.internal/spec/abilities/おどりこ.md「おどりこによる行動は、
             # 元の技による効果やきのみの発動などが完了してから行われる」
             # 「交代先のポケモンが出てきてからおどりこが発動する」）。
-            if acted_this_slot and self.battle.winner is None:
+            if acted_this_slot and self.battle.winner_index is None:
                 self._events.emit(Event.ON_AFTER_ACTION_RESOLVED, EventContext(source=attacker))
 
                 # おどりこ等が上記フックの中で battle.run_move() により実行した
@@ -488,8 +481,8 @@ class TurnController:
                 # しか解決しないためEJECTBUTTON等が解決されず、step()が
                 # has_interrupt()==Trueのままreturnしてしまう不具合があったため、
                 # 同じ割り込み解決シーケンスをもう一度通す。
-                if self.battle.winner is None:
-                    self._resolve_action_interrupts(player)
+                if self.battle.winner_index is None:
+                    self._resolve_action_interrupts(index)
 
             # 相手のメガシンカに伴う いかく の発動などにより、この行動枠へ
             # 到達する前から自分自身に既に Interrupt.EJECTPACK_REQUESTED が
@@ -530,7 +523,7 @@ class TurnController:
         # （move_executor._execute_hit や VolatileManager.remove() の
         # 抑制区間と同じ理由。begin_deferred_winner_log/end_deferred_winner_log
         # はネスト可能なため、それらの既存の抑制区間と共存できる）。
-        if self.battle.is_new_turn() and self.battle.winner is None:
+        if self.battle.is_new_turn() and self.battle.winner_index is None:
             self.battle.begin_deferred_winner_log()
             try:
                 self._events.emit(Event.ON_TURN_END, stop_if_winner_determined=True)
