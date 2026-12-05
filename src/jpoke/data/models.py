@@ -42,7 +42,7 @@ class ItemData:
     no_fling: bool = False
     power_modifier_by_type: dict[Type, float] = field(default_factory=dict)
     damage_modifier_by_type: dict[Type, float] = field(default_factory=dict)
-    mega_evolve: tuple[PokemonName, ...] | None = None
+    mega_evolve: dict[PokemonName, PokemonName] | None = None  # {メガシンカ前: メガシンカ後}
     handlers: dict[Event | DomainEvent, Handler | list[Handler]] = field(default_factory=dict)
     lethal_handlers: dict[LethalEvent, LethalHandler] = field(default_factory=dict)
     name: ItemName = ""
