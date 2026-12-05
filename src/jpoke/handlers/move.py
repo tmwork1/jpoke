@@ -160,7 +160,7 @@ def apply_confusion_to_defender(battle: Battle,
     ))
 
 
-def get_forced_switch_commands(battle: Battle, player: Player) -> list[Command]:
+def get_forced_switch_commands_at(battle: Battle, seat: int) -> list[Command]:
     """強制交代技（ほえる・ふきとばし・ともえなげ・ドラゴンテール等）用の交代先候補を取得する。
 
     にげられない・バインド・フェアリーロックや特性かげふみ・ありじごく・じりょくによる
@@ -169,13 +169,18 @@ def get_forced_switch_commands(battle: Battle, player: Player) -> list[Command]:
     直接コマンドを構築する。ねをはる・きゅうばん等の無効化は呼び出し側で
     `Event.ON_TRY_BLOW` を通して別途判定する。
     """
-    state = battle.player_states[player]
+    state = battle.state(seat)
     bench = state.bench
     return [
         Command.get_switch_command(i)
         for i, mon in enumerate(state.team)
         if mon in bench and mon.alive
     ]
+
+
+def get_forced_switch_commands(battle: Battle, player: Player) -> list[Command]:
+    """`get_forced_switch_commands_at` の Player 版（テスト・外部向け）。"""
+    return get_forced_switch_commands_at(battle, battle.index_of(player))
 
 
 def gravity_restricted_fail(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:

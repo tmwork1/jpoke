@@ -18,12 +18,10 @@ SRC_ROOT = Path(__file__).resolve().parent.parent / "src" / "jpoke"
 EXAMPLES_ROOT = Path(__file__).resolve().parent.parent / "examples"
 README_PATH = Path(__file__).resolve().parent.parent / "README.md"
 
-
 def _iter_example_files():
     """examples/ 配下の .py と .ipynb（Jupyter Notebook化済みサンプル）を列挙する。"""
     yield from EXAMPLES_ROOT.rglob("*.py")
     yield from EXAMPLES_ROOT.rglob("*.ipynb")
-
 
 def _example_text(path: Path) -> str:
     """規約の文字列検索用に、ファイルの中身をプレーンテキストとして返す。
@@ -39,7 +37,6 @@ def _example_text(path: Path) -> str:
             if cell["cell_type"] == "code"
         )
     return path.read_text(encoding="utf-8")
-
 
 # 直接代入が許可されているファイル（相対パス、"/" 区切り）
 # - model/pokemon.py: hp の実体を保持するクラス自身の実装
@@ -67,6 +64,14 @@ DIRECT_ASSIGNMENT_PATTERN = re.compile(r"(?<![=!<>])\.hp\s*=(?!=)")
 def _iter_python_files():
     for path in SRC_ROOT.rglob("*.py"):
         yield path
+
+# Player から席を解決する旧来の書き方（席の識別は `Battle.index_of` 系の index 版を使う）
+_SEAT_RESOLVE_PATTERNS = {
+    "players.index( の使用（battle.index_of / index_of_mon を使うこと）":
+        re.compile(r"\bplayers\.index\("),
+    "get_player(...) と players[...] の比較（index_of_mon(...) == 席index で比較すること）":
+        re.compile(r"get_player\([^)]*\)\s*(?:is(?:\s+not)?|==|!=)\s*(?:\w+\.)*players\["),
+}
 
 
 def test_Pokemon_modify_hpが公開APIとして露出していない():
@@ -124,6 +129,29 @@ def test_consume_itemの引数名がtargetにリネームされている():
 
     with pytest.raises(TypeError):
         battle.consume_item(mon=battle.actives[0])  # type: ignore[call-arg]
+
+
+def test_core_handlersがPlayerから席を解決する旧来の書き方をしていない():
+    """src/jpoke/core と src/jpoke/handlers で、Player から席を引く書き方が無いことを確認する。
+
+    席の識別は `battle.index_of(player)` / `battle.index_of_mon(mon)` で index に解決し、
+    index 同士で比較する。`players.index(...)` は `__eq__` 依存になるため使わない
+    （`index_of` は `is` による同一性検索で実装されている）。
+    """
+    violations = []
+    for sub in ("core", "handlers"):
+        for path in (SRC_ROOT / sub).rglob("*.py"):
+            rel_path = path.relative_to(SRC_ROOT).as_posix()
+            text = path.read_text(encoding="utf-8")
+            for lineno, line in enumerate(text.splitlines(), start=1):
+                code = line.split("#", 1)[0]
+                for reason, pattern in _SEAT_RESOLVE_PATTERNS.items():
+                    if pattern.search(code):
+                        violations.append(f"{rel_path}:{lineno}: {reason}: {line.strip()}")
+
+    assert not violations, (
+        "Player から席を解決する旧来の書き方を検出:\n" + "\n".join(violations)
+    )
 
 
 def test_docs_examplesがjpoke_testingモジュールに言及している():

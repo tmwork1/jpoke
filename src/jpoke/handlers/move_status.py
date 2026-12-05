@@ -10,7 +10,7 @@ from .move import (
     apply_ailment_to_defender,
     apply_volatile_to_attacker,
     apply_volatile_to_defender,
-    get_forced_switch_commands,
+    get_forced_switch_commands_at,
     modify_attacker_stats,
     modify_defender_stats,
 )
@@ -159,8 +159,8 @@ def on_blow_check_switch_target(battle: Battle, ctx: AttackContext, value: Any) 
     技自体が失敗する（.internal/spec/turn.md の Event.ON_APPLY_MOVE priority=100
     「ほえる・ふきとばし: 交代不可・野生」に対応）。
     """
-    player = battle.get_player(ctx.defender)
-    if not get_forced_switch_commands(battle, player):
+    seat = battle.index_of_mon(ctx.defender)
+    if not get_forced_switch_commands_at(battle, seat):
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
             payload=FailureLogPayload(move=ctx.move.name, display_reason="交代不可"),
@@ -181,12 +181,12 @@ def blow(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     Returns:
         HandlerReturn: 吹き飛ばしが成功した場合はTrue、失敗した場合はFalse
     """
-    player = battle.get_player(ctx.defender)
-    state = battle.player_states[player]
-    commands = get_forced_switch_commands(battle, player)
+    seat = battle.index_of_mon(ctx.defender)
+    state = battle.state(seat)
+    commands = get_forced_switch_commands_at(battle, seat)
     if commands:
         command = battle.random.choice(commands)
-        battle.run_switch(player, state.team[command.index])
+        battle.switch_manager.run_switch_at(seat, state.team[command.index])
     return HandlerReturn(value=value)
 
 
@@ -260,8 +260,8 @@ def アロマセラピー_cure_team_ailment(battle: Battle, ctx: AttackContext, 
     チームに状態異常のポケモンがいない場合は技が失敗する。
     """
     mon = ctx.attacker
-    player = battle.get_player(mon)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(mon)
+    state = battle.state(seat)
     targets = [m for m in state.selection if m.ailment.is_active]
     if not targets:
         return HandlerReturn(value=False, stop_event=True)
@@ -389,8 +389,8 @@ def いやしのすず_cure_ailment(battle: Battle, ctx: AttackContext, value: A
     チームに状態異常のポケモンがいない場合は技が失敗する。
     """
     mon = ctx.attacker
-    player = battle.get_player(mon)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(mon)
+    state = battle.state(seat)
     targets = [m for m in state.selection if m.ailment.is_active]
     if not targets:
         return HandlerReturn(value=False, stop_event=True)
@@ -407,8 +407,8 @@ def いやしのねがい_apply(battle: Battle, ctx: AttackContext, value: Any) 
     控えのポケモンがいない場合は失敗し、使用者はひんしにならない。
     """
     mon = ctx.attacker
-    player = battle.get_player(mon)
-    if not battle.query.can_switch(player):
+    seat = battle.index_of_mon(mon)
+    if not battle.query.can_switch_at(seat):
         battle.add_event_log(
             mon, LogCode.MOVE_FAILED,
             payload=FailureLogPayload(move=ctx.move.name, display_reason="いやしのねがい_交代不可")
@@ -671,8 +671,8 @@ def かえんのまもり_check(battle: Battle, ctx: AttackContext, value: Any) 
     なるため、まもる系の連続使用チェック（failed_or_immobile_last_turn を参照）は
     次ターン自然にリセットされる。個別のリセット処理は不要。
     """
-    attacker_player = battle.get_player(ctx.attacker)
-    if battle.query.is_second_actor(attacker_player):
+    attacker_seat = battle.index_of_mon(ctx.attacker)
+    if battle.query.is_second_actor_at(attacker_seat):
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
             payload=FailureLogPayload(move=ctx.move.name, display_reason="かえんのまもり_最終行動")
@@ -941,8 +941,8 @@ def ごりむちゅう_release_lock_on_ability_change(battle: Battle, ctx: Attac
 
 def さいきのいのり_check(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """さいきのいのりの失敗条件: ひんし状態の味方（控え）が1体もいない場合は失敗する。"""
-    player = battle.get_player(ctx.attacker)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(ctx.attacker)
+    state = battle.state(seat)
     if not any(mon.fainted for mon in state.bench):
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
@@ -963,8 +963,8 @@ def さいきのいのり_revive(battle: Battle, ctx: AttackContext, value: Any)
     最初にひんし状態の味方）を採用する。`さいきのいのり_check` が呼び出し前に
     候補の存在を保証しているため、ここでは存在チェックを行わない。
     """
-    player = battle.get_player(ctx.attacker)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(ctx.attacker)
+    state = battle.state(seat)
     target = next(mon for mon in state.bench if mon.fainted)
     battle.modify_hp(target, v=max(1, target.max_hp // 2), source=ctx.attacker)
     return HandlerReturn(value=value)
@@ -1048,11 +1048,11 @@ def さむいギャグ_activate_weather_and_pivot(battle: Battle, ctx: AttackCon
     """
     weather_changed = battle.weather_manager.apply("ゆき", 5, source=ctx.attacker)
 
-    player = battle.get_player(ctx.attacker)
+    seat = battle.index_of_mon(ctx.attacker)
 
-    can_switch = battle.query.can_switch(player)
+    can_switch = battle.query.can_switch_at(seat)
     if can_switch:
-        battle.player_states[player].interrupt = Interrupt.PIVOT
+        battle.state(seat).interrupt = Interrupt.PIVOT
 
     # ゆき変更も交代もどちらも発動できない場合にのみ失敗
     if not weather_changed and not can_switch:
@@ -1069,7 +1069,7 @@ def しっぽきり_apply(battle: Battle, ctx: AttackContext, value: Any) -> Han
     バトンタッチの仕組み（baton_pass_data）を流用して引き継ぎを実現する。
     """
     mon = ctx.attacker
-    player = battle.get_player(mon)
+    seat = battle.index_of_mon(mon)
     # 最大HPの半分を消費（切り上げ）
     cost = (mon.max_hp + 1) // 2
     battle.modify_hp(mon, -cost)
@@ -1078,12 +1078,12 @@ def しっぽきり_apply(battle: Battle, ctx: AttackContext, value: Any) -> Han
     battle.volatile_manager.apply(mon, "みがわり", hp=migawari_hp)
     # バトンタッチの仕組みを流用してみがわりを交代先に引き継ぐ
     # ランクは引き継がず、みがわりのみを渡す
-    battle.player_states[player].baton_pass_data = {
+    battle.state(seat).baton_pass_data = {
         "boosts": {},
         "volatiles": {"みがわり": {"hp": migawari_hp}},
     }
     # ピボット交代（交代先選択をプレイヤーに委ねる）
-    battle.player_states[player].interrupt = Interrupt.PIVOT
+    battle.state(seat).interrupt = Interrupt.PIVOT
     return HandlerReturn(value=value)
 
 
@@ -1096,7 +1096,7 @@ def しっぽきり_check(battle: Battle, ctx: AttackContext, value: Any) -> Han
     - 交代できる控えのポケモンがいない
     """
     mon = ctx.attacker
-    player = battle.get_player(mon)
+    seat = battle.index_of_mon(mon)
 
     if mon.has_volatile("みがわり"):
         battle.add_event_log(
@@ -1113,7 +1113,7 @@ def しっぽきり_check(battle: Battle, ctx: AttackContext, value: Any) -> Han
         )
         return HandlerReturn(value=False, stop_event=True)
 
-    if not battle.query.can_switch(player):
+    if not battle.query.can_switch_at(seat):
         battle.add_event_log(
             mon, LogCode.MOVE_FAILED,
             payload=FailureLogPayload(move=ctx.move.name, display_reason="しっぽきり_交代不可")
@@ -1352,8 +1352,8 @@ def すてゼリフ_modify_defender_stats_and_pivot(battle: Battle, ctx: AttackC
     if not result.value:
         return result
 
-    player = battle.get_player(ctx.attacker)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(ctx.attacker)
+    state = battle.state(seat)
     if any(mon.alive for mon in state.bench):
         state.interrupt = Interrupt.PIVOT
 
@@ -1457,8 +1457,8 @@ def そうでん_try_move(battle: Battle, ctx: AttackContext, value: Any) -> Han
 
     相手（対象）がそのターンすでに行動済み（コマンド消費済み）の場合は失敗する。
     """
-    def_player = battle.get_player(ctx.defender)
-    def_state = battle.player_states[def_player]
+    def_seat = battle.index_of_mon(ctx.defender)
+    def_state = battle.state(def_seat)
     if not def_state.command_reserved():
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
@@ -1774,8 +1774,8 @@ def テレポート_apply(battle: Battle, ctx: AttackContext, value: Any) -> Han
 
     バトンタッチと異なり、能力ランクや揮発性状態の引き継ぎは行わない。
     """
-    player = battle.get_player(ctx.attacker)
-    battle.player_states[player].interrupt = Interrupt.PIVOT
+    seat = battle.index_of_mon(ctx.attacker)
+    battle.state(seat).interrupt = Interrupt.PIVOT
     return HandlerReturn(value=value)
 
 
@@ -1786,8 +1786,8 @@ def テレポート_check(battle: Battle, ctx: AttackContext, value: Any) -> Han
     トラップチェックを経由せず控えポケモンの生存のみを確認する（バトンタッチ_check と同様）。
     """
     mon = ctx.attacker
-    player = battle.get_player(mon)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(mon)
+    state = battle.state(seat)
     if not any(m.alive for m in state.bench):
         battle.add_event_log(
             mon, LogCode.MOVE_FAILED,
@@ -2477,7 +2477,7 @@ def バトンタッチ_apply(battle: Battle, ctx: AttackContext, value: Any) -> 
     クリアボディ等のハンドラを経由させないため、ランクは直接代入で引き継ぐ。
     """
     mon = ctx.attacker
-    player = battle.get_player(mon)
+    seat = battle.index_of_mon(mon)
 
     # 退場時にランクがリセットされるため、事前にコピーを作成
     rank_copy = dict(mon.boosts)
@@ -2495,13 +2495,13 @@ def バトンタッチ_apply(battle: Battle, ctx: AttackContext, value: Any) -> 
         volatile_copy[name] = v_data
 
     # PlayerState に引き継ぎデータを格納
-    battle.player_states[player].baton_pass_data = {
+    battle.state(seat).baton_pass_data = {
         "boosts": rank_copy,
         "volatiles": volatile_copy,
     }
 
     # ピボット交代（交代先の選択をプレイヤーに委ねる）
-    battle.player_states[player].interrupt = Interrupt.PIVOT
+    battle.state(seat).interrupt = Interrupt.PIVOT
     return HandlerReturn(value=value)
 
 
@@ -2512,8 +2512,8 @@ def バトンタッチ_check(battle: Battle, ctx: AttackContext, value: Any) -> 
     トラップチェックを経由せず控えポケモンの生存のみを確認する。
     """
     mon = ctx.attacker
-    player = battle.get_player(mon)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(mon)
+    state = battle.state(seat)
     if not any(m.alive for m in state.bench):
         battle.add_event_log(
             mon, LogCode.MOVE_FAILED,
@@ -2983,8 +2983,8 @@ def みかづきのまい_apply(battle: Battle, ctx: AttackContext, value: Any) 
 
 def みかづきのまい_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """みかづきのまいの失敗チェック: 控えのポケモンがいない場合は失敗し、使用者はひんしにならない。"""
-    player = battle.get_player(ctx.attacker)
-    if not battle.query.has_available_bench(player):
+    seat = battle.index_of_mon(ctx.attacker)
+    if not battle.query.has_available_bench_at(seat):
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
             payload=FailureLogPayload(move=ctx.move.name, display_reason="みかづきのまい")

@@ -1342,12 +1342,12 @@ def だっしゅつパック_reserve_switch(battle: Battle, ctx: EventContext, v
     # にげられない・バインド・ねをはる・フェアリーロックや特性かげふみ・ありじごく・
     # じりょくなどのとらわれ状態も無視して発動するため、can_switch ではなく
     # 交代先の有無のみを見る has_available_bench を使う。
-    player = battle.get_player(ctx.target)
+    seat = battle.index_of_mon(ctx.target)
     if (
         any(v < 0 for v in value.values())
-        and battle.query.has_available_bench(player)
+        and battle.query.has_available_bench_at(seat)
     ):
-        battle.player_states[player].interrupt = Interrupt.EJECTPACK_REQUESTED
+        battle.state(seat).interrupt = Interrupt.EJECTPACK_REQUESTED
     return HandlerReturn(value=value)
 
 
@@ -1371,10 +1371,10 @@ def だっしゅつボタン_reserve_switch(battle: Battle, ctx: AttackContext, 
         )
     ):
         return HandlerReturn(value=value)
-    player = battle.get_player(mon)
-    if not battle.query.has_available_bench(player):
+    seat = battle.index_of_mon(mon)
+    if not battle.query.has_available_bench_at(seat):
         return HandlerReturn(value=value)
-    battle.player_states[player].interrupt = Interrupt.EJECTBUTTON
+    battle.state(seat).interrupt = Interrupt.EJECTBUTTON
     return HandlerReturn(value=value)
 
 
@@ -1788,12 +1788,12 @@ def フォーカスレンズ_boost_accuracy_second(battle: Battle, ctx: AttackCo
 
     defender = ctx.defender
     assert defender is not None
-    defender_player = battle.get_player(defender)
-    if battle.player_states[defender_player].has_switched:
+    defender_seat = battle.index_of_mon(defender)
+    if battle.state(defender_seat).has_switched:
         return HandlerReturn(value=value)
 
-    attacker_player = battle.get_player(ctx.attacker)
-    is_second = battle.query.is_second_actor(attacker_player)
+    attacker_seat = battle.index_of_mon(ctx.attacker)
+    is_second = battle.query.is_second_actor_at(attacker_seat)
     if is_second is None:
         is_second = defender.last_move is not None
 
@@ -2189,8 +2189,8 @@ def _レッドカード_try_force_switch(battle: Battle, ctx: AttackContext) -> 
     mon = ctx.defender
     assert mon is not None
     foe = ctx.attacker
-    opponent = battle.get_player(foe)
-    state = battle.player_states[opponent]
+    foe_seat = battle.index_of_mon(foe)
+    state = battle.state(foe_seat)
     bench = state.bench
     commands = [
         Command.get_switch_command(i)
@@ -2207,7 +2207,7 @@ def _レッドカード_try_force_switch(battle: Battle, ctx: AttackContext) -> 
         return
 
     command = battle.random.choice(commands)
-    battle.run_switch(opponent, state.team[command.index])
+    battle.switch_manager.run_switch_at(foe_seat, state.team[command.index])
 
 
 def レッドカード_force_switch(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:

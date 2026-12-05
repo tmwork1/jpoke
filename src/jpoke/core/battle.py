@@ -260,7 +260,7 @@ class Battle:
         """`_player_states_map` を dict のキーとして構築する前に Player の妥当性を検証する。
 
         jpoke のエンジン全体は Player の同一性（identity）ベース比較を前提にしている
-        （`self.players.index(player)` 等が `__eq__` に依存する）。以下の2点を満たさない
+        （`players` 内の検索等が `__eq__` に依存する）。以下の2点を満たさない
         Player を渡すと、Battle 内部の dict がキーとして正しく機能しなくなるため、
         分かりやすいメッセージ付きの TypeError を早期に送出する。
 

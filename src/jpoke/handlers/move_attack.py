@@ -25,7 +25,7 @@ from .move import (
     apply_confusion_to_defender,
     apply_volatile_to_attacker,
     apply_volatile_to_defender,
-    get_forced_switch_commands,
+    get_forced_switch_commands_at,
     modify_attacker_stats,
     modify_defender_stats,
 )
@@ -44,9 +44,9 @@ def pivot(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     Returns:
         HandlerReturn: 交代が可能な場合はTrue、不可能な場合はFalse
     """
-    player = battle.get_player(ctx.attacker)
-    if battle.command_manager.available_switch_commands(player):
-        battle.player_states[player].interrupt = Interrupt.PIVOT
+    seat = battle.index_of_mon(ctx.attacker)
+    if battle.command_manager.available_switch_commands_at(seat):
+        battle.state(seat).interrupt = Interrupt.PIVOT
     return HandlerReturn(value=value)
 
 def ohko_damage(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -563,8 +563,8 @@ def おはかまいり_calc_power(battle: Battle, ctx: AttackContext, value: int
     ひんし味方数は控えポケモン（bench）のうちひんしのもの。
     場に出ている自分自身はひんしでないため bench に含まれない。
     """
-    player = battle.get_player(ctx.attacker)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(ctx.attacker)
+    state = battle.state(seat)
     fainted_count = sum(1 for p in state.bench if p.fainted)
     return HandlerReturn(value=value * (1 + fainted_count))
 
@@ -687,8 +687,8 @@ def かげぬい_apply_no_escape(battle: Battle, ctx: AttackContext, value: Any)
 
 def かたきうち_calc_power(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """かたきうち: 味方が前のターンにひんしになっていた場合、威力が2倍になる。"""
-    player = battle.get_player(ctx.attacker)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(ctx.attacker)
+    state = battle.state(seat)
     if state.ally_fainted_turn == battle.turn - 1:
         value = apply_fixed_modifier(value, 8192)
     return HandlerReturn(value=value)
@@ -1404,12 +1404,12 @@ def しっぺがえし_double_power_when_second(battle: Battle, ctx: AttackConte
     そのターンに交代してきたばかりで技を未使用の相手には威力補正が乗らない
     （第五世代以降の仕様）。
     """
-    defender_player = battle.get_player(ctx.defender)
-    if battle.player_states[defender_player].has_switched:
+    defender_seat = battle.index_of_mon(ctx.defender)
+    if battle.state(defender_seat).has_switched:
         return HandlerReturn(value=value)
 
-    attacker_player = battle.get_player(ctx.attacker)
-    if battle.query.is_second_actor(attacker_player):
+    attacker_seat = battle.index_of_mon(ctx.attacker)
+    if battle.query.is_second_actor_at(attacker_seat):
         value = value * 2
     return HandlerReturn(value=value)
 
@@ -2052,7 +2052,7 @@ def _force_switch_random(battle: Battle, ctx: AttackContext, value: Any) -> Hand
 
     きゅうばん・ねをはる等の無効化チェックを ON_TRY_BLOW 経由で行う。
     にげられない・バインド・フェアリーロックや特性かげふみ・ありじごく・じりょく
-    による交代制限は無視して発動する（`get_forced_switch_commands` を使用）。
+    による交代制限は無視して発動する（`get_forced_switch_commands_at` を使用）。
     交代先は控えポケモンからランダムで選ばれる（ほえる・ふきとばしと同様）。
     控えポケモンが存在しない場合は交代処理をスキップする。
     """
@@ -2063,12 +2063,12 @@ def _force_switch_random(battle: Battle, ctx: AttackContext, value: Any) -> Hand
             payload=FailureLogPayload(move=ctx.move.name)
         )
         return HandlerReturn(value=value)
-    player = battle.get_player(ctx.defender)
-    state = battle.player_states[player]
-    commands = get_forced_switch_commands(battle, player)
+    seat = battle.index_of_mon(ctx.defender)
+    state = battle.state(seat)
+    commands = get_forced_switch_commands_at(battle, seat)
     if commands:
         command = battle.random.choice(commands)
-        battle.run_switch(player, state.team[command.index])
+        battle.switch_manager.run_switch_at(seat, state.team[command.index])
     return HandlerReturn(value=value)
 
 
@@ -2795,15 +2795,15 @@ def _はやてがえし_can_apply(battle: Battle, ctx: AttackContext) -> bool:
 
     相手が未行動かつ優先攻撃技を選択している時のみ成功する。
     """
-    def_player = battle.get_player(ctx.defender)
-    def_state = battle.player_states[def_player]
+    def_seat = battle.index_of_mon(ctx.defender)
+    def_state = battle.state(def_seat)
 
     # 相手が既に行動済み（予約コマンドが消費済み）なら失敗。
     if not def_state.command_reserved():
         return False
 
     defender_command = def_state.next_command
-    defender_move = battle.command_to_move(def_player, defender_command)
+    defender_move = battle.command_manager.resolve_move_at(def_seat, defender_command)
 
     # 優先度が上がっていても変化技には失敗する。
     if not defender_move.is_attack:
@@ -2952,15 +2952,15 @@ def _ふいうち系_can_apply(battle: Battle, ctx: AttackContext) -> bool:
 
     対象が未行動かつ攻撃技を選択している時のみ成功する。
     """
-    def_player = battle.get_player(ctx.defender)
-    def_state = battle.player_states[def_player]
+    def_seat = battle.index_of_mon(ctx.defender)
+    def_state = battle.state(def_seat)
 
     # 対象がすでに行動済み（コマンドが消費済み）なら失敗。
     if not def_state.command_reserved():
         return False
 
     defender_command = def_state.next_command
-    defender_move = battle.command_to_move(def_player, defender_command)
+    defender_move = battle.command_manager.resolve_move_at(def_seat, defender_command)
 
     # 変化技（攻撃技でない）を選択している場合は失敗。
     if not defender_move.is_attack:
@@ -3052,9 +3052,9 @@ def ふくろだたき_calc_power(battle: Battle, ctx: AttackContext, value: Any
     ヨワシは現在のフォルム（ぎょぐんによるフォルムチェンジ）に関係なく、
     「たんどくのすがた」の基礎こうげき種族値を用いる。
     """
-    player = battle.get_player(ctx.attacker)
+    seat = battle.index_of_mon(ctx.attacker)
     participants = [
-        mon for mon in battle.player_states[player].selection
+        mon for mon in battle.state(seat).selection
         if mon.alive and not mon.ailment.is_active
     ]
     mon = (
@@ -3072,8 +3072,8 @@ def ふくろだたき_calc_power(battle: Battle, ctx: AttackContext, value: Any
 
 def ふくろだたき_hit_count(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """ふくろだたき: ひんしや状態異常でない選出ポケモン数がヒット回数。"""
-    player = battle.get_player(ctx.attacker)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(ctx.attacker)
+    state = battle.state(seat)
     count = sum(1 for mon in state.selection if mon.alive and not mon.ailment.is_active)
     return HandlerReturn(value=max(1, count))
 
@@ -3164,8 +3164,8 @@ def ふんか_calc_power(battle: Battle, ctx: AttackContext, value: int) -> Hand
 
 def ふんどのこぶし_calc_power(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """ふんどのこぶし: 倒れた選出ポケモン数だけ威力が+50される。"""
-    player = battle.get_player(ctx.attacker)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(ctx.attacker)
+    state = battle.state(seat)
     fainted = sum(1 for mon in state.selection if not mon.alive)
     return HandlerReturn(value=value * (1 + fainted))
 
