@@ -109,7 +109,7 @@ def mega_prevent_item_change(battle: Battle, ctx: EventContext, value: bool) -> 
     if mon is None:
         return HandlerReturn(value=value)
     forms = MEGA_STONES.get(mon.item.name)
-    if forms is not None and mon.name in forms:
+    if forms is not None and (mon.name in forms or mon.name in forms.values()):
         return HandlerReturn(value=False, stop_event=True)
     return HandlerReturn(value=value)
 

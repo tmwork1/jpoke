@@ -56,14 +56,31 @@ class Item(GameEffect):
 
     @property
     def mega_evol_before(self) -> PokemonName | None:
-        """メガシンカ前のポケモンの名前を返すプロパティ。"""
-        if self.data.mega_evolve is not None:
-            return self.data.mega_evolve[0]
+        """メガシンカ前のポケモンの名前を返すプロパティ。
+
+        1つのメガストーンに複数のメガシンカ前フォルムが対応する場合
+        （ニャオニクスナイトのオス/メスなど）は、先頭のフォルムを返す。
+        全ての対応は `mega_evol_forms` で取得する。
+        """
+        if self.data.mega_evolve:
+            return next(iter(self.data.mega_evolve))
         return None
 
     @property
     def mega_evol_after(self) -> PokemonName | None:
-        """メガシンカ後のポケモンの名前を返すプロパティ。"""
-        if self.data.mega_evolve is not None:
-            return self.data.mega_evolve[1]
+        """メガシンカ後のポケモンの名前を返すプロパティ。
+
+        `mega_evol_before` に対応するメガシンカ後のフォルムを返す。
+        """
+        before = self.mega_evol_before
+        if before is not None:
+            return self.mega_evol_forms[before]
         return None
+
+    @property
+    def mega_evol_forms(self) -> dict[PokemonName, PokemonName]:
+        """{メガシンカ前のフォルム: メガシンカ後のフォルム} の対応を返すプロパティ。
+
+        メガストーンでない場合は空の辞書を返す。
+        """
+        return dict(self.data.mega_evolve or {})

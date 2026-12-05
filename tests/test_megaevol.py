@@ -9,18 +9,19 @@ from jpoke.enums import Command
 
 from . import test_utils as t
 
-stones = list(MEGA_STONES.keys())
-normal_names = [x[0] for x in MEGA_STONES.values()]
-mega_names = [x[-1] for x in MEGA_STONES.values()]
-
-stone_normal_mega = list(zip(stones, normal_names, mega_names))
+stone_normal_mega = [
+    (stone, normal_name, mega_name)
+    for stone, forms in MEGA_STONES.items()
+    for normal_name, mega_name in forms.items()
+]
 
 
 def test_MEGA_STONES_メガ後フォルムの先頭特性は全てABILITIESに存在する():
     """メガ後フォルムの特性が未実装だとメガシンカ時にKeyErrorになるため、
     そのようなメガストーンはMEGA_STONESから除外されていること。"""
-    for stone, (_, mega_name) in MEGA_STONES.items():
-        assert POKEDEX[mega_name].abilities[0] in ABILITIES, (stone, mega_name)
+    for stone, forms in MEGA_STONES.items():
+        for mega_name in forms.values():
+            assert POKEDEX[mega_name].abilities[0] in ABILITIES, (stone, mega_name)
 
 
 def test_megaevolve_戻り値はNone():
@@ -68,6 +69,26 @@ def test_メガシンカ_コマンドが追加される(stone: str, normal_name:
     with battle.phase_context("action"):
         commands = battle.available_commands(player)
     assert Command.MEGAEVOL_0 in commands
+
+
+@pytest.mark.parametrize(
+    ("normal_name", "mega_name"),
+    [
+        ("ニャオニクス(オス)", "メガニャオニクス(オス)"),
+        ("ニャオニクス(メス)", "メガニャオニクス(メス)"),
+    ],
+)
+def test_メガシンカ_ニャオニクスナイトは性別ごとのメガフォルムになる(normal_name: str, mega_name: str):
+    battle = t.start_battle(
+        team0=[Pokemon(normal_name, item_name="ニャオニクスナイト")],
+        team1=[Pokemon("ピカチュウ")],
+    )
+    t.reserve_command(battle, Command.MEGAEVOL_0)
+    battle.step()
+
+    mon = battle.actives[0]
+    assert mon.name == mega_name
+    assert mon.ability.name == "トレース"
 
 
 @pytest.mark.parametrize(

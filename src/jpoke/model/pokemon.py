@@ -724,7 +724,7 @@ class Pokemon:
         forms = MEGA_STONES.get(self.item.name, None)
         if forms is None:
             return False
-        return self.name in forms[:-1]  # 最後の要素はメガシンカ後のフォーム名
+        return self.name in forms  # キーはメガシンカ前のフォルム名
 
     def megaevolve(self):
         """メガシンカする。
@@ -735,7 +735,7 @@ class Pokemon:
         コマンド（`Command.get_megaevol_command()`）を解決する経路（`Battle.step()` 等）
         から使うこと。
         """
-        mega_name = MEGA_STONES[self.item.name][-1]
+        mega_name = MEGA_STONES[self.item.name][self.name]
         self.set_form(mega_name, set_default_ability=True)
 
     # ── ステータス ──────────────────────────────────────────────
