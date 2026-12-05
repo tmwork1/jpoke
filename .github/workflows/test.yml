@@ -29,11 +29,11 @@ jobs:
       - name: Register Jupyter kernel for notebook examples
         run: python -m ipykernel install --user --name python3
 
-      - name: Run tests (with coverage on ubuntu / 3.12)
+      - name: Run tests (all incl. slow, with coverage on ubuntu / 3.12)
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
-        run: python -m pytest tests/ -q --cov=jpoke --cov-report=term
+        run: python -m pytest tests/ -q --run-slow --cov=jpoke --cov-report=term
 
-      - name: Run tests
+      - name: Run tests (excluding slow)
         if: "!(matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12')"
         run: python -m pytest tests/ -q
 
