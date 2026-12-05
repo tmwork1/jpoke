@@ -1,6 +1,6 @@
-# 修正計画: Battle 内部の Player 依存を除去し、観測の相手を代役 Player に差し替える
+# 修正計画: 観測の相手を代役 Player に差し替え、Battle 内部の Player 依存を除去する
 
-更新日: 2026-12-06
+更新日: 2026-12-06(レビュー反映済み)
 ステータス: **計画のみ・未着手**
 関連:
 - [bug04](../bugs/bug04_opponent_nested_search_in_sim_faint_switch.md)(探索 sim 内で相手の瀕死交代が相手の実方策を起動)
@@ -45,24 +45,22 @@ sim 生成時に相手 `Player` を deepcopy しても、コピーは相手の�
 
 ### 2.1 原則
 
-- **Battle の内部状態は席 index(0/1)で管理する。** `Player` オブジェクトの同一性に依存しない。
-- **`Battle.players` は「席 → Player」の対応表(binding)としてのみ使う。** 対戦状態ではないので
-  deepcopy の対象にしない(現状どおり共有)。Player → 席 index の解決はこの対応表を同一性で引く。
-- **外部 API は従来どおり `Player` を受け取る。** `battle.get_team(player)`、
-  `battle.opponent(player)`、`battle.player_states[player]`、`battle.winner` 等の型・名前は維持し、
-  境界で index と相互変換する。
-- **観測を作るとき(`build_observation`)だけ、対応表の相手席を代役の Player に差し替える。**
+- **観測を作るとき(`build_observation`)だけ、相手席を代役の Player に差し替える。**
   sim は観測をコピーして作られるので、観測とその子孫の sim からは本物の相手に到達できない。
   `Battle.copy()` 自体は差し替えない(実戦の複製は審判側の用途で、本物のプレイヤーのまま正当)。
 - **代役は観測者自身が作る。** 代役は「観測者が仮定する相手」であり、その方策が sim 内の
   相手の割り込み交代を決める。判断を差し込むための別の仕組み(provider 等)は設けない。
 - **観測された相手の情報は対戦状態側(`PlayerState`)に一元化する。** 代役は情報を持たない。
+- **外部 API は従来どおり `Player` を受け取る。** `battle.get_team(player)`、
+  `battle.opponent(player)`、`battle.player_states[player]`、`battle.winner` 等の型・名前は維持する。
+- **最終的に Battle の内部状態は席 index(0/1)で管理する**(フェーズ2)。`Battle.players` は
+  「席 → Player」の対応表(binding)としてのみ使い、deepcopy の対象にしない(現状どおり共有)。
 
 ### 2.2 責務の分担
 
 | 要素 | 持つ場所 | sim での扱い |
 |---|---|---|
-| 観測された相手情報・探索側の推定値 | 対戦状態 `PlayerState`(席 index で管理) | 状態と一緒にコピーされる |
+| 観測された相手情報・探索側の推定値 | 対戦状態 `PlayerState` | 状態と一緒にコピーされる |
 | 相手席の識別と名前(公開情報) | 代役の `Player`(対応表) | 共有 |
 | 相手の方策(観測者の仮定) | 代役の `Player.choose_command` | 代役が判断する |
 | 自分の方策 | 本物の自分(対応表) | 再入ガードで即決(`TreeSearchPlayer` は `fallback`) |
@@ -80,37 +78,67 @@ class Player:
     def make_opponent_stub(self, username: str) -> Player:
         """観測内で相手席に置く代役(= 自分が仮定する相手)を返す。
 
-        既定はランダムに行動を選ぶ代役。`team` は空で、相手の情報は
-        `battle.get_team(battle.opponent(self))` で対戦状態から読む。
+        既定は素の `Player(username)`(合法手の先頭を選ぶ決定的な方策)。`team` は空で、
+        相手の情報は `battle.get_team(battle.opponent(self))` で対戦状態から読む。
         """
+        return Player(username)
 ```
 
 - `build_observation(observer)` がこのフックを呼ぶ。`username` は本物の相手の名前(公開情報)。
-- 代役は**元の実戦 `Battle` と観測者の組ごとに1回だけ作り、キャッシュして使い回す**。
+- **代役の既定は素の `Player`**(決定 1)。`choose_command` は `available_commands(self)[0]`、
+  `choose_selection` は先頭から選出。ランダム化はしない(`RandomPlayer` は `jpoke.players` 側に
+  あり core から import すると循環するため、という理由もある)。
+- **代役の寿命は実戦 `Battle` ごと**(決定 3)。実戦 `Battle` の属性
+  `_opponent_stubs: dict[int, Player]`(キーは観測者の席 index)にキャッシュし、同じ対戦の観測では
+  同じ代役を使い回す。
   - 探索側が親盤面で取得した `opponent`(= 代役)をそのまま `sim.step({self: ..., opponent: ...})`
     のキーに使えるので、Player → 席の対応がずれない。
-  - 対戦をまたいで状態を持てるので、観測した相手の行動を記憶する等の相手モデルの拡張口になる。
-- 既定の代役はランダム選択(`battle.decision_random` を使い再現性を保つ)。自分側の `fallback`
-  (ランダム)と対称。代役は `team` が空で、`Player.team` が「対戦前のスナップショットであり
-  対戦中の状態は `battle.get_team` で読む」という既存 docstring の方針と一致する。
-- 代役は渡された盤面を読むだけで、対戦状態を書き換えてはならない(docstring に明記)。
+  - `_opponent_stubs` は `_EXTRA_DEEPCOPY_KEYS` に入れない。`fast_copy` は dict を浅く複製する
+    (値の代役オブジェクトは共有)ため、観測・sim・審判用コピーから同じ代役を参照できる。
+    キャッシュへの追加は実戦 `Battle` 上でのみ行う(観測から観測は作らないため)。
+  - 対戦をまたぐ記憶が欲しい利用者は、`make_opponent_stub` の上書きで自分の属性を代役に
+    渡せばよい(docstring に例示)。
+- 代役は `team` が空で、`Player.team` が「対戦前のスナップショットであり対戦中の状態は
+  `battle.get_team` で読む」という既存 docstring の方針と一致する。
 - 当初案の「Player ではない値オブジェクト `Side`」は公開 API の型変更が必要な割に目的への
   上積みがなく、「判断の供給元 `DecisionProvider` / `interrupt_resolver`」は代役自体が相手の方策を
   担えるため不要として、いずれも不採用。
 
-### 2.4 観測由来の盤面では観測コピーを作らない
+### 2.4 観測由来の盤面: 観測コピーの代わりに素のコピーを渡す
 
-- `build_observation` が作るコピーに「観測由来」フラグを立てる。フラグは通常の属性として
-  `Battle.copy()` で sim に引き継がれる。
-- `CommandManager.resolve_command` は、観測由来の盤面では `build_observation` を呼ばず、
-  その盤面をそのまま `choose_command` に渡す(既に相手は代役で、情報も隠蔽・推定済みのため)。
-- 効果: bug04 の観測コピー分(9.6%)が消える。`tree_search_player.py` の phase 凍結問題
-  (観測コピーに `phase="switch"` が凍結され sim に引き継がれる)も発生源から消える。
+- `build_observation` が作るコピーに「観測由来」フラグ `from_observation = True` を立てる。
+  フラグは通常の属性として `Battle.copy()` で sim に引き継がれる(`omniscient=True` で
+  `observer` が `None` になっても残る)。
+- 既存の `is_observation()`(`observer is not None`)は意味を変えない。`build_observation` の
+  早期 return 条件を `self.is_observation()` から `self.from_observation` に変える。これにより
+  観測由来の盤面(探索 sim を含む)では `observation_builder.build` を通らず
+  `self.copy()` だけが返る。
+- 結果として `CommandManager.resolve_command` は変更不要で、観測由来の盤面の割り込み交代では
+  **代役・自分側の両方に素のコピーを渡す**(決定 2)。方策が受け取った盤面を書き換えても
+  進行中の sim は壊れないので、代役を `TreeSearchPlayer` 系に上書きして `estimate_opponent` が
+  `PlayerState` に書き込んでも安全。
+- フラグがないと sim 内で `build` が走り、代役の `make_opponent_stub` が呼ばれて観測者自身まで
+  代役に置き換わる。`build` の冒頭で `from_observation` でないことを assert する。
+- 効果: bug04 の観測コピー分(9.6%)のうちマスク処理分だけが減る(deepcopy 自体は残る)。
+  入れ子探索分(11.4%)は相手が `Player` 既定の代役になるため消える。
 
-### 2.5 自分側の扱い
+### 2.5 観測由来の盤面で交代先候補が空になる場合(エンジン側で補完)
 
-sim 内の自分の割り込み交代では、対応表の本物の自分の `choose_command` が呼ばれ、
-`TreeSearchPlayer` は `_searching` 再入ガードで `fallback` を即決する(現状どおり)。
+sim では相手の選出がマスク(公開済みの控えのみ)されているため、割り込み交代が発火したのに
+`available_switch_commands` が空を返すことがある(fuzz seed=4698)。現状は
+`TreeSearchPlayer._available_commands_with_recovery` が自分用に復元しているが、代役(素の
+`Player`)は `commands[0]` で IndexError になる。
+
+- **エンジン側で補完する**(決定 4)。`from_observation` の盤面で
+  `available_switch_commands(player)` が空になった場合、`state.team` から生存している
+  非アクティブ個体の交代コマンドを返す(`_available_commands_with_recovery` と同じ規則)。
+- 選出されていない個体を含めうるが、観測由来の盤面は探索用の使い捨てなので実戦には影響しない。
+- これにより `TreeSearchPlayer._available_commands_with_recovery` は不要になり、フェーズ3で削除する。
+
+### 2.6 自分側の扱い
+
+sim 内の自分の割り込み交代では、対応表の本物の自分の `choose_command` が(コピーを受け取って)
+呼ばれ、`TreeSearchPlayer` は `_searching` 再入ガードで `fallback` を即決する(現状どおり)。
 自分自身なのでカンニングではない。`TreeSearchPlayer` を使わず独自探索を書く利用者は、
 同様の再入ガードが必要になる旨を `make_opponent_stub` / `build_observation` の docstring に明記する。
 
@@ -118,26 +146,26 @@ sim 内の自分の割り込み交代では、対応表の本物の自分の `ch
 
 `src/jpoke` 内で `get_player(` / `player_states[` / `.opponent(` / `get_team(` / `get_active(` /
 `.players` / `observer` / `winner` の出現は 26 ファイル・333 箇所。主要な「状態として Player を
-保持している箇所」は以下。
+保持している箇所」は以下。フェーズ1ではこれらを付け替え、フェーズ2で index に移す。
 
-| 箇所 | 内容 | 移行先 |
-|---|---|---|
-| battle.py:161 `players` | Player のタプル | 対応表(binding)として残す。状態ではない |
-| battle.py:207-209 `_player_states` / `_player_states_map` | list と dict[Player, PlayerState] | list を正とし、dict は境界の互換ビューに |
-| battle.py:187 `observer` | 観測者 Player | `observer_index: int | None` + 互換プロパティ |
-| battle.py:199 `winner` | 勝者 Player | `winner_index: int | None` + 互換プロパティ |
-| battle.py:251-295 `_validate_players` | hashable・同一性 `__eq__` の制約 | 制約の大半が不要になる |
-| battle.py:690-731 `get_player` / `opponent` | Pokemon→Player、Player→相手 | 内部用 `index_of_mon(mon)` / `1 - index` を追加 |
-| core/handler.py:83-118 `RegisteredHandler.registered_subject` | `Pokemon | Player`(サイドの場は Player) | `Pokemon | int`(席 index)。`update_reference` の Player 特別扱いが消える |
-| core/field_manager.py:32-41, 144, 263, 384 / model/field.py:26-36 `owners` | `tuple[Player, ...]` | `tuple[int, ...]` |
-| core/turn_controller.py:33 `_pending_winner_log`、68 `judge_winner`、162 `step(commands: dict[Player, Command])` | Player で勝者・コマンドを扱う | 内部は index。`step` の公開引数は Player キーのまま境界で変換 |
-| core/command_manager.py:158-194 `resolve_command` | 毎回 `build_observation` してから `choose_command` | 観測由来の盤面では観測コピーを省略(§2.4) |
-| core/observation_builder.py:74-76 | `observer` に本物の Player を設定、相手は本物のまま | `observer_index` 設定、対応表の相手を代役に差し替え、観測由来フラグを立てる |
-| core/query.py, switch_manager.py, status_manager.py, move_executor.py, handlers/*.py | Player を引数・ローカルで受け渡し | 内部 API を index 化 |
+| 箇所 | 内容 | フェーズ1(付け替え) | フェーズ2(index 化) |
+|---|---|---|---|
+| battle.py:161 `players` | Player のタプル | 相手席を代役にした新タプル | 対応表として残す |
+| battle.py:207-209 `_player_states` / `_player_states_map` | list と dict[Player, PlayerState] | dict を新 `players` で再構築 | list を正とし、dict は互換ビュー |
+| battle.py:187 `observer` | 観測者 Player | 変更不要(本物の自分) | `observer_index` + 互換プロパティ |
+| battle.py:199 `winner` | 勝者 Player | 本物の相手なら代役へ | `winner_index` + 互換プロパティ |
+| core/handler.py:83-118 `RegisteredHandler.registered_subject` | `Pokemon | Player`(サイドの場は Player) | 本物の相手なら代役へ | `Pokemon | int` |
+| core/field_manager.py:32-41, 144, 263, 384 / model/field.py:26-36 `owners` | `tuple[Player, ...]` | 本物の相手を代役へ | `tuple[int, ...]` |
+| core/turn_controller.py:33 `_pending_winner_log` | Player で勝者を保持 | 本物の相手なら代役へ | index |
+| battle.py:251-295 `_validate_players` | hashable・同一性 `__eq__` の制約 | 変更なし | 変更なし(§4 フェーズ2-6) |
+| core/command_manager.py:158-194 `resolve_command` | 毎回 `build_observation` してから `choose_command` | 変更不要(§2.4 で早期 return 側が変わる) | — |
+| core/observation_builder.py:74-76 | `observer` に本物の Player、相手は本物のまま | 代役への差し替え・付け替え・フラグ | 付け替え処理を削除 |
+| core/query.py, switch_manager.py, status_manager.py, move_executor.py, handlers/*.py | Player を引数・ローカルで受け渡し | 変更不要(盤面上の参照を引く) | 内部 API を index 化 |
 
 `PlayerState` 自体は Player を保持していない(player_state.py:17 はコンストラクタで
 `player.team` を deepcopy するだけ)。`EventLogger` / `RecordedCommand` は既に `player_index`
-で記録している。
+で記録している。上表以外に Player を属性・クロージャで保持している箇所がないかは、
+フェーズ1の到達不能テスト(後述)で網羅的に検出する。
 
 テスト側は `battle.players[0]` 等で 48 ファイル・345 箇所。`players` は対応表として公開を
 維持するため、テストの大半は変更不要の見込み。
@@ -146,11 +174,52 @@ sim 内の自分の割り込み交代では、対応表の本物の自分の `ch
 
 各フェーズで全テスト(`--run-slow` 含む)を通し、main へ反映する。
 
-代役への差し替えは、内部の Player 参照がすべて index に移った後でないと安全にできない
-(差し替え漏れがあると同一性判定がずれて壊れる)。そのため index 化を先に行い、bug04 は
-フェーズ2で塞ぐ。
+**bug04 を先に塞ぐ**(決定 5)。index 化を待たず、観測生成時に Player 参照を付け替える方式で
+代役に差し替え、付け替え漏れは「観測のオブジェクトグラフから本物の相手に到達できない」ことを
+テストで担保する。index 化はその後の設計整理として行い、完了時に付け替え処理を削除する。
 
-### フェーズ1: 内部状態の席 index 化(挙動不変)
+### フェーズ1: 観測の相手を代役に差し替える(bug04 の修正)
+
+1. `Player.make_opponent_stub(username)` を追加(§2.3)。既定は `Player(username)`。
+2. 実戦 `Battle` に `_opponent_stubs: dict[int, Player]` と `from_observation: bool = False` を追加。
+3. `observation_builder.build` で、deepcopy 後に次を行う。
+   - 代役を取得(なければ `observer.make_opponent_stub(opponent.username)` で作り、実戦側にキャッシュ)。
+   - `player_map = {本物の相手: 代役}` で、§3 表の「フェーズ1」列の参照を付け替える
+     (`players`、`_player_states_map` の再構築、`winner`、`_pending_winner_log`、
+     各 `FieldManager` の `owners`、`EventManager` に登録済みの `registered_subject`)。
+   - `from_observation = True` を立てる。冒頭で `from_observation` でないことを assert する。
+4. `build_observation` の早期 return 条件を `self.from_observation` に変える(§2.4)。
+5. `from_observation` の盤面で `available_switch_commands` が空なら `state.team` から補完する(§2.5)。
+6. `TreeSearchPlayer` の docstring に、sim 内の相手の割り込み交代は代役(`make_opponent_stub`)が
+   決めること、上書きで相手モデルを差し込めることを追記。
+
+テスト:
+- **到達不能テスト**: 観測のオブジェクトグラフを再帰的にたどり(`vars()`・list・tuple・dict・set、
+  訪問済み集合で循環を回避)、本物の相手 `Player` の同一オブジェクトが見つからないこと。
+  探索 sim(観測の `copy(omniscient=True)`)と、相手が勝った局面・サイドの場が両側にある局面でも確認する。
+- 観測の `battle.opponent(self)` が本物の相手ではなく、`team` が空であること。
+- `battle.get_team(battle.opponent(self))` で、判明済みの技・持ち物・種族が読めること。
+- 代役を各公開 API と `sim.step({self: ..., opponent: ...})` に渡せること。
+- 同じ対戦の連続する観測で `battle.opponent(self)` が同一オブジェクトであること。
+- 観測内で相手が勝った局面で `judge_winner() is battle.opponent(self)` となること。
+- 探索 sim 内で相手が瀕死になっても、本物の相手の `choose_command` が呼ばれないこと
+  (呼ばれたら失敗するスパイ Player を相手にする)。代わりに代役が呼ばれること。
+- `make_opponent_stub` を上書きすると、その代役が sim 内の相手の交代を決めること。
+- 代役の `choose_command` が受け取った盤面を書き換えても、進行中の sim に影響しないこと。
+- 観測由来の盤面の割り込み交代で `observation_builder.build` が呼ばれないこと。
+- 観測由来の盤面で相手の公開済み控えがなくても、代役の交代が IndexError にならないこと
+  (fuzz seed=4698 相当)。
+- 相手 `TreeSearchPlayer` の `nodes_expanded` が自分の探索で変化しないこと。
+- `CLIPlayer` 相手でも探索中に入力を要求しないこと(入力関数をモックし未呼び出しを確認)。
+- 実戦の `Battle.copy()` では本物のプレイヤーのままであること。
+- 既存 [test_tree_search_framework.py:707](../../tests/test_tree_search_framework.py)
+  (探索中の瀕死交代)の期待値を、相手が代役になる前提で見直す。
+
+性能確認: battle_copy_performance.md §2 の条件(poke-arena-local 簡易ルール・depth1)で再計測し、
+所要時間を記録する。**相手の交代の決め方が変わるため、対戦結果は一致しない**
+(リーグの Elo 変化も記録する)。
+
+### フェーズ2: 内部状態の席 index 化(挙動不変)
 
 1. `Battle` 内部に席 index の API を追加: `index_of(player)`(対応表から `is` で検索)、
    `index_of_mon(mon)`(既存 `_get_player_index` を内部 API として整理)、`state(index)` 等。
@@ -161,49 +230,24 @@ sim 内の自分の割り込み交代では、対応表の本物の自分の `ch
    `move_executor` / `handlers/*` の内部受け渡しを index に移行。量が多いので、
    core → handlers の順でサブPRに分けてよい。
 5. 公開メソッド(`get_team(player)` 等)は境界で `index_of(player)` して内部 API に委譲。
-6. `_validate_players` の制約を見直す(hashable / 同一性 `__eq__` の要求は不要になる見込み)。
-7. `tests/test_code_conventions.py` に、`src/jpoke/core`・`handlers` で Player から席を解決する
+6. `_validate_players` の制約(hashable・同一性 `__eq__`)は**維持する**。互換ビュー
+   `player_states: dict[Player, PlayerState]` と、`step(commands: dict[Player, Command])` が
+   Player をキーにする限り必要。外せるのは互換ビューを廃止する場合のみ(今回の範囲外)。
+7. index 化が完了した参照から、フェーズ1の付け替え処理を削除する。最終的に `build` は
+   `players` の差し替えと `_player_states_map` の再構築だけになる。
+8. `tests/test_code_conventions.py` に、`src/jpoke/core`・`handlers` で Player から席を解決する
    旧来の書き方(`battle.players.index(` 等)を禁止する規約チェックを追加し、Player 依存の
    逆流を防ぐ(具体的な検出規則は実装時に決める)。
 
-テスト: 挙動を変えないリファクタリングなので、**全テストが無変更で通ること**と、
-fuzz / replay_fuzz のシード固定結果が一致することで担保する。
-
-### フェーズ2: 観測の相手を代役に差し替える(bug04 の修正)
-
-1. `Player.make_opponent_stub(username)` を追加(§2.3)。既定はランダム選択の代役。
-2. `observation_builder.build` で、対応表の相手席を代役に差し替え、観測由来フラグを立てる。
-   代役は実戦 `Battle` 側に観測者の席ごとにキャッシュする(実戦の属性として持ち、
-   deepcopy 対象にしない)。
-3. `CommandManager.resolve_command` で、観測由来の盤面では観測コピーを作らず盤面をそのまま渡す(§2.4)。
-4. `TreeSearchPlayer` の docstring に、sim 内の相手の割り込み交代は代役(`make_opponent_stub`)が
-   決めること、上書きで相手モデルを差し込めることを追記。
-
-テスト:
-- 観測の `battle.opponent(self)` が本物の相手ではなく、`team` が空であること。
-- 観測の `battle.players` に本物の相手が含まれないこと。観測から本物の相手に到達する経路が
-  ないこと(`opponent`・`players`・`winner`・`judge_winner`・`get_player(相手のポケモン)` を網羅)。
-- `battle.get_team(battle.opponent(self))` で、判明済みの技・持ち物・種族が読めること。
-- 代役を各公開 API と `sim.step({self: ..., opponent: ...})` に渡せること。
-- 連続する観測で `battle.opponent(self)` が同一オブジェクトであること。
-- 観測内で相手が勝った局面で `judge_winner() is battle.opponent(self)` となること。
-- 探索 sim 内で相手が瀕死になっても、本物の相手の `choose_command` が呼ばれないこと
-  (呼ばれたら失敗するスパイ Player を相手にする)。代わりに代役が呼ばれること。
-- `make_opponent_stub` を上書きすると、その代役が sim 内の相手の交代を決めること。
-- 観測由来の盤面の割り込み交代で `build_observation` が呼ばれないこと。
-- 相手 `TreeSearchPlayer` の `nodes_expanded` が自分の探索で変化しないこと。
-- `CLIPlayer` 相手でも探索中に入力を要求しないこと(入力関数をモックし未呼び出しを確認)。
-- 実戦の `Battle.copy()` では本物のプレイヤーのままであること。
-
-性能確認: battle_copy_performance.md §2 の条件(poke-arena-local 簡易ルール・depth1)で再計測し、
-所要時間を記録する。**相手の交代の決め方が変わるため、対戦結果は一致しない**
-(リーグの Elo 変化も記録する)。
+テスト: 挙動を変えないリファクタリングなので、**全テストが無変更で通ること**(フェーズ1の
+到達不能テストを含む)と、fuzz / replay_fuzz のシード固定結果が一致することで担保する。
 
 ### フェーズ3: 後片付け
 
-- `tree_search_player.py` の phase 凍結対策コメント(241-253行)と
-  `_available_commands_with_recovery` の docstring を現状に合わせて更新。復元処理自体は
-  観測由来の sim では選出が隠蔽されているため引き続き必要な可能性が高い(要確認)。
+- `TreeSearchPlayer._available_commands_with_recovery` を削除し、呼び出し元を
+  `battle.available_commands` に戻す(§2.5 でエンジン側が補完するため)。
+- `tree_search_player.py` の phase 凍結対策コメント(241-253行)を現状に合わせて更新する
+  (割り込み交代で渡すコピーは引き続き `phase="switch"` を持つため、対策コード自体は残す)。
 - `docs/quick_reference.md` / `docs/getting_started.md` に、観測の `opponent` が情報を持たない
   代役であること、相手情報は `battle.get_team(opponent)` で読むこと、`make_opponent_stub` で
   相手モデルを差し込めることを追記。
@@ -211,16 +255,19 @@ fuzz / replay_fuzz のシード固定結果が一致することで担保する�
 
 ## 5. リスク
 
-- **フェーズ2は探索結果を変える**: これまで偶然入っていた「相手の深い読み」による交代先が
-  ランダムになる。強さが変わりうるので、リーグで比較して記録する。
-- **フェーズ1の変更量**: 内部 333 箇所規模。挙動不変のリファクタリングなので、テスト・fuzz の
+- **フェーズ1は探索結果を変える**: これまで偶然入っていた「相手の深い読み」による交代先が
+  代役(合法手の先頭)になる。強さが変わりうるので、リーグで比較して記録する。
+- **フェーズ1の付け替え漏れ**: Player を保持する箇所を見落とすと、観測から本物の相手に
+  到達できてしまう。到達不能テストで検出する。フェーズ2で付け替えが不要になるまでの
+  暫定措置なので、新たに Player を保持する属性を足す変更は避ける。
+- **フェーズ2の変更量**: 内部 333 箇所規模。挙動不変のリファクタリングなので、テスト・fuzz の
   一致で担保できるが、サブPRに分割して差分を小さく保つ。並行して `.loop` 系フローが
   `handlers/*` を更新するため、着手前に main を最新化し、長期ブランチにしない。
 - **外部利用者への影響**: `players` / `player_states` / `winner` / `opponent` の公開 API と型は
   維持する。ただし観測内の `battle.opponent(self)` は代役になり、`.team` が空になる
-  (フェーズ2)。これまで読めていた相手の構成が読めなくなる挙動変更なので、CHANGELOG 相当に明記する。
+  (フェーズ1)。これまで読めていた相手の構成が読めなくなる挙動変更なので、リリースノートに明記する。
 - **独自探索を書く利用者**: 観測由来の sim 内で自分の割り込み交代が起きると、自分の
-  `choose_command` が sim を受け取って呼ばれる(以前は観測コピーを受け取っていた)。
+  `choose_command` が sim のコピーを受け取って呼ばれる(以前は観測コピーを受け取っていた)。
   再入ガードが必要な点を docstring で案内する。
 - **poke-arena-local など下流**: 観測の相手 Player の同一性や `.team` に依存していないか確認する。
 
@@ -228,10 +275,14 @@ fuzz / replay_fuzz のシード固定結果が一致することで担保する�
 
 1. **観測から相手の Player(判断主体)には到達できないようにする。** 相手席には観測者が作る
    代役の Player を置く(§2.3)。値オブジェクト `Side` 案は不採用。
-2. **sim 内の相手の割り込み交代は代役が決める。既定はランダム。** `make_opponent_stub` の
-   上書きで相手モデルを差し込める。評価値で最悪手を選ぶ既定は、ターン途中で控えごとに sim を
-   コピーする必要がありコストとリスクが高いため見送る。判断の供給元(`DecisionProvider` /
-   `interrupt_resolver`)は設けない。
-3. **公開 API で席番号(`int`)は受け付けない(今回の範囲外)。** 内部の index API は内部用に
+   **代役の既定は素の `Player`**(合法手の先頭を選ぶ)。`make_opponent_stub` の上書きで相手モデルを
+   差し込める。評価値で最悪手を選ぶ既定は、ターン途中で控えごとに sim をコピーする必要があり
+   コストとリスクが高いため見送る。判断の供給元(`DecisionProvider` / `interrupt_resolver`)は設けない。
+2. **観測由来の盤面の割り込み交代では、代役・自分側の両方に素のコピーを渡す**(§2.4)。
+   方策による盤面の書き換えから sim を守ることを、観測コピー削減の効果より優先する。
+3. **代役の寿命は実戦 `Battle` ごと。** 実戦 `Battle` の `_opponent_stubs` にキャッシュする。
+4. **観測由来の盤面で交代先候補が空になる場合は、エンジン側で `state.team` から補完する**(§2.5)。
+5. **bug04 の修正を先に行い、席 index 化は後に回す**(§4)。付け替え漏れは到達不能テストで担保する。
+6. **公開 API で席番号(`int`)は受け付けない(今回の範囲外)。** 内部の index API は内部用に
    留める。同一インスタンス同士の自己対戦 `Battle(p, p)` は今後の課題。
-4. **実戦の `Battle.copy()` は本物のプレイヤーのまま。** 差し替えは `build_observation` でのみ行う。
+7. **実戦の `Battle.copy()` は本物のプレイヤーのまま。** 差し替えは `build_observation` でのみ行う。
