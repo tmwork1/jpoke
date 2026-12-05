@@ -43,6 +43,12 @@ class TreeSearchPlayer(Player):
     - `filter_commands(battle, player, commands)`: 探索候補にする合法手を絞り込むフック。
       既定は絞り込みを行わない（恒等関数）。詳細はメソッドの docstring を参照。
 
+    探索 sim 内で相手に割り込み交代（瀕死交代・とんぼがえり等）が発生したとき、
+    交代先を決めるのは本物の相手の方策ではなく、観測内で相手席に置かれた代役
+    （`make_opponent_stub` が返す Player。既定は合法手の先頭を選ぶ素の `Player`）である。
+    本物の相手の `choose_command` は探索中に呼ばれず、相手の内部状態や入力待ちにも影響しない。
+    `make_opponent_stub` を上書きすると、自分が仮定する相手モデルを差し込める。
+
     相手の情報が未公開の局面では、相手の合法手が空リストになり探索できない。
     この場合、既定では探索を行わず即座に `fallback` に委譲する。
     `estimate_opponent_team` / `estimate_opponent_selection` をオーバーライドすると、
