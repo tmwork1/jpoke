@@ -58,6 +58,26 @@
 扱い、修正は [seat_index_and_opponent_stub.md](../plan/seat_index_and_opponent_stub.md)
 の計画に従う(フェーズ2で本件の経路を塞ぐ)。
 
+## 修正内容
+
+ブランチ `feature/bug04-opponent-stub`。観測の相手席を、観測者が作る代役の `Player`
+(`Player.make_opponent_stub`、既定は合法手の先頭を選ぶ素の `Player`)に差し替え、
+観測・探索 sim から本物の相手の方策に到達できないようにした。sim 内の相手の割り込み交代は
+代役が決めるため、相手のフル探索の入れ子起動・実プレイヤーへの副作用(`nodes_expanded` の
+リセット等)・相手方策のカンニングが解消する。
+
+主要コミット:
+
+- `4d9850d35` 代役フック `make_opponent_stub` と観測由来フラグを追加
+- `8ccfbdfd9` 観測の相手席を代役に差し替え本物の相手への到達を断つ
+- `69c15663a` 代役差し替えの挙動テストと `TreeSearchPlayer` の docstring を追加
+- `9c0feb25d` / `8c07dc649` / `c7d4eda20` / `d53f14d65` Battle 内部を席 index 化(挙動不変)
+- フェーズ3の後片付け(`_available_commands_with_recovery` 削除、docs 追記)
+
+詳細は [seat_index_and_opponent_stub.md](../plan/seat_index_and_opponent_stub.md)。
+回帰テストは `tests/test_opponent_stub.py`(到達不能テスト、探索中に本物の相手の `choose_command` が呼ばれないこと等)と `tests/test_tree_search_framework.py` の `test_探索中に割り込み交代が発生してもフォールバックで完了する`。
+性能の再計測(battle_copy_performance.md §2 の条件)とリーグ Elo 比較は未実施。
+
 ## ステータス
 
-未修正(修正計画あり)
+修正済み(`feature/bug04-opponent-stub`)

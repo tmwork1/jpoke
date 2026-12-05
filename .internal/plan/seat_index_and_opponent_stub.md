@@ -1,7 +1,7 @@
 # 修正計画: 観測の相手を代役 Player に差し替え、Battle 内部の Player 依存を除去する
 
 更新日: 2026-12-06(レビュー反映済み)
-ステータス: **計画のみ・未着手**
+ステータス: **実装済み**(§7 実装結果を参照)
 関連:
 - [bug04](../bugs/bug04_opponent_nested_search_in_sim_faint_switch.md)(探索 sim 内で相手の瀕死交代が相手の実方策を起動)
 - [battle_copy_performance.md](battle_copy_performance.md) §6(回数側の候補として bug04 を挙げている)
@@ -286,3 +286,40 @@ sim 内の自分の割り込み交代では、対応表の本物の自分の `ch
 6. **公開 API で席番号(`int`)は受け付けない(今回の範囲外)。** 内部の index API は内部用に
    留める。同一インスタンス同士の自己対戦 `Battle(p, p)` は今後の課題。
 7. **実戦の `Battle.copy()` は本物のプレイヤーのまま。** 差し替えは `build_observation` でのみ行う。
+
+## 7. 実装結果
+
+ブランチ `feature/bug04-opponent-stub`。bug04 はクローズ済み。
+
+### フェーズごとのコミット
+
+- フェーズ1(観測の相手を代役に差し替え)
+  - `4d9850d35` feat(core): 代役フック make_opponent_stub と観測由来フラグを追加
+  - `8ccfbdfd9` fix(observation): 観測の相手席を代役に差し替え本物の相手への到達を断つ
+  - `69c15663a` test(observation): 代役差し替えの挙動テストと TreeSearchPlayer の docstring を追加
+- フェーズ2(内部状態の席 index 化)
+  - `9c0feb25d` refactor(core): 席 index API を追加し winner/observer/保留勝敗ログを index 化
+  - `8c07dc649` refactor(core): ハンドラ主体と場の owners を席 index 化
+  - `c7d4eda20` refactor(core): core 内部の受け渡しを席 index 化
+  - `d53f14d65` refactor(handlers): handlers の席の識別を index 化し旧来の書き方を規約で禁止
+- フェーズ3(後片付け): `TreeSearchPlayer._available_commands_with_recovery` の削除
+  (呼び出し元を `battle.available_commands` に戻した。`scripts/fuzz/fuzz_battle.py` の
+  fallback も同様)、phase 凍結対策コメントの更新、`docs/` への追記、bug04 のクローズ。
+
+### 計画からの差分
+
+- `Field.owners` は §3 の棚卸し表に載っていなかったが、同様に席 index 化した。
+- fuzz seed=4698 相当のテストは、sim を進めて相手を交代させる形では書けなかった(観測の選出マスクで
+  相手の控えが空だと、とんぼがえりの割り込みも瀕死時の交代処理も発火しない)。代わりにマスク済み盤面を
+  `phase="switch"` にし、`available_switch_commands` が空・`available_commands` が補完・素の
+  `Player.choose_command` が IndexError にならないことを確認する形にした。
+- 計画に無かった `*_at` 系の内部 API(`get_forced_switch_commands_at` 等)を導入し、
+  Player を介さず席 index で内部の受け渡しを行えるようにした。
+
+### 未対応・既知の問題
+
+- 観測を `copy()`(omniscient=False)した sim では、`available_commands` が相手側に
+  action 時点の `last_available_commands` スナップショットを返すため、代役の瀕死交代を
+  `step` に渡すと `InvalidCommandError` になる(変更前からの挙動。`TreeSearchPlayer` は
+  omniscient=True なので影響なし)。
+- 性能再計測(battle_copy_performance.md §2 の条件、poke-arena-local)とリーグ Elo 比較は未実施。

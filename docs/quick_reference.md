@@ -426,6 +426,33 @@ class StrongestMovePlayer(Player):
 命中判定など対戦進行そのものに使われる `battle.random` とは独立な系列なので、`Battle(seed=...)`
 で固定した対戦全体の再現性を壊さずに方策側の乱数だけを扱える。
 
+### 観測内の相手（代役）と `make_opponent_stub()`
+
+`choose_command()` が受け取る `battle` は観測（情報隠蔽済みの盤面）で、その
+`battle.opponent(self)` は相手本人ではなく、情報を持たない**代役の `Player`**
+である。代役の `.team` は空なので、相手の判明済みの情報（種族・公開された技・持ち物など）は
+`battle.get_team(battle.opponent(self))` で読むこと。
+
+```python
+opponent = battle.opponent(self)
+opponent.team                  # 空（代役は情報を持たない）
+battle.get_team(opponent)      # 判明済みの情報はこちらで読む
+```
+
+`Player.make_opponent_stub(username)` を上書きすると、探索のシミュレーション内で
+相手の割り込み交代（瀕死交代・とんぼがえり等）を決める相手モデルを差し込める。既定は
+合法手の先頭を選ぶ素の `Player` を返す。
+
+```python
+class MyPlayer(TreeSearchPlayer):
+    def make_opponent_stub(self, username: str) -> Player:
+        return MyOpponentModel(username)  # 割り込み交代の選び方を自前のモデルにする
+```
+
+`TreeSearchPlayer` を使わずに独自の探索を書く場合は注意が必要。シミュレーション内で
+自分の割り込み交代が起きると自分の `choose_command()` が再入されるため、再入ガード
+（探索中かどうかのフラグを見て、探索せず即決する）を入れること。
+
 ### Player の同一性（identity）に関する制約
 
 jpoke のエンジンは `Player` の**同一性（identity）ベース比較**を前提にしている
