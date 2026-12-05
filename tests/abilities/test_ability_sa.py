@@ -1444,6 +1444,74 @@ def test_スキルリンク_毎ヒット命中判定技は初回のみ判定(mov
     assert foe.hp == initial_hp - move.max_hits
 
 
+def test_すじがねいり_きりばらいの回避率低下もみがわりを貫通する():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="すじがねいり", move_names=["きりばらい"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    defender = battle.actives[1]
+    battle.volatile_manager.apply(defender, "みがわり", hp=50)
+    t.run_move(battle, 0)
+
+    assert defender.boosts["evasion"] == -1
+
+
+def test_すじがねいり_なければきりばらいの回避率低下はみがわりに防がれる():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", move_names=["きりばらい"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    defender = battle.actives[1]
+    battle.volatile_manager.apply(defender, "みがわり", hp=50)
+    t.run_move(battle, 0)
+
+    assert defender.boosts["evasion"] == 0
+
+
+def test_すじがねいり_なければみがわりが攻撃を受ける():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", move_names=["たいあたり"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    defender = battle.actives[1]
+    battle.volatile_manager.apply(defender, "みがわり", hp=50)
+    t.run_move(battle, 0)
+
+    assert defender.hp == defender.max_hp
+
+
+def test_すじがねいり_変化技がみがわりを貫通して通る():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="すじがねいり", move_names=["どくどく"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    defender = battle.actives[1]
+    battle.volatile_manager.apply(defender, "みがわり", hp=50)
+    t.run_move(battle, 0)
+
+    assert defender.has_ailment("もうどく")
+    assert defender.has_volatile("みがわり")
+
+
+def test_すじがねいり_攻撃技がみがわりを貫通して本体にダメージを与える():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="すじがねいり", move_names=["たいあたり"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    defender = battle.actives[1]
+    battle.volatile_manager.apply(defender, "みがわり", hp=50)
+    t.run_move(battle, 0)
+
+    assert defender.hp < defender.max_hp
+    assert defender.has_volatile("みがわり")
+    assert defender.volatiles["みがわり"].hp == 50
+
+
 @pytest.mark.parametrize(
     "move_name, expected_modifier",
     [

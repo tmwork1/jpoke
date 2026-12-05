@@ -124,6 +124,46 @@ def test_なまけ_ねむり中は行動可否のカウントが消費されな�
     assert defender.hp == hp_before
 
 
+def test_にげあし_かがくへんかガス下では交代できない():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="にげあし"), Pokemon("イーブイ")],
+        team1=[Pokemon("ピカチュウ", ability_name="かがくへんかガス")],
+        volatile0={"にげられない": 3},
+    )
+    assert t.can_switch(battle, 0) is False
+
+
+@pytest.mark.parametrize(
+    "trap_kind",
+    ["かげふみ", "ありじごく", "じりょく", "にげられない", "バインド", "ねをはる", "フェアリーロック"],
+)
+def test_にげあし_交代を邪魔する効果を無視して交代できる(trap_kind: str):
+    """にげあし: かげふみ・ありじごく・じりょく・にげられない・バインド・ねをはる・フェアリーロックを無視して交代できる。"""
+    kwargs: dict = {}
+    foe = Pokemon("ピカチュウ")
+    mon_name = "ピカチュウ"
+    if trap_kind in ("かげふみ", "ありじごく"):
+        foe = Pokemon("ピカチュウ", ability_name=trap_kind)
+    elif trap_kind == "じりょく":
+        foe = Pokemon("ピカチュウ", ability_name=trap_kind)
+        mon_name = "コイル"
+    elif trap_kind == "フェアリーロック":
+        kwargs["field"] = {"フェアリーロック": 2}
+    else:
+        kwargs["volatile0"] = {trap_kind: 3}
+
+    def make_battle(ability_name: str):
+        return t.start_battle(
+            team0=[Pokemon(mon_name, ability_name=ability_name), Pokemon("イーブイ")],
+            team1=[foe],
+            **kwargs,
+        )
+
+    # 対照: にげあしでなければ交代できない
+    assert t.can_switch(make_battle("ふみん"), 0) is False
+    assert t.can_switch(make_battle("にげあし"), 0) is True
+
+
 def test_にげごし_HPが半分以下になると交代():
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", ability_name="にげごし"), Pokemon("ライチュウ")],

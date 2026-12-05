@@ -38,6 +38,7 @@ _CATEGORY_MAP = {"Physical": "physical", "Special": "special", "Status": "status
 _TARGET_MAP = {
     "normal": "foe",
     "any": "foe",
+    "adjacentFoe": "foe",
     "allAdjacentFoes": "foe",
     "randomNormal": "foe",
     "allAdjacent": "foe",

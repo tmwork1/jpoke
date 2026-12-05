@@ -907,10 +907,10 @@ def test_テクスチャー２_自分がテラスタル中の場合失敗する(
     assert attacker.types == ["ほのお"]
 
 
-def test_テクスチャー_PPは30():
-    """テクスチャー: PPは30（champions基準）"""
+def test_テクスチャー_PPは20():
+    """テクスチャー: PPは20（champions基準・ps-champ-ja同期値）"""
     move_data = MOVES["テクスチャー"]
-    assert move_data.pp == 30
+    assert move_data.pp == 20
 
 
 def test_テクスチャー_テラスタル中は失敗する():

@@ -776,7 +776,8 @@ def きりばらい_defog(battle: Battle, ctx: AttackContext, value: Any) -> Han
     フィールド:
         エレキフィールド・グラスフィールド・サイコフィールド・ミストフィールドを解除する。
 
-    みがわり状態では回避率変化のみ防がれ、場の効果解除は独立して発動する
+    みがわり状態では回避率変化のみ防がれ（使用者がすりぬけ・すじがねいりなら防がれない）、
+    場の効果解除は独立して発動する
     （技自体は MoveData の bypass_substitute フラグでみがわりを貫通する）。
     しろいきりも回避率変化を防いだ後に自身を含む場の効果を解除されるため、
     回避率変化を場の効果解除より先に行う（一次情報: .internal/wiki/moves/きりばらい.html
@@ -784,8 +785,8 @@ def きりばらい_defog(battle: Battle, ctx: AttackContext, value: Any) -> Han
     """
     changed = False
 
-    # 対象の回避率を1段階下げる（みがわり状態では防がれる）
-    if not ctx.defender.has_volatile("みがわり"):
+    # 対象の回避率を1段階下げる（みがわり状態では防がれる。すりぬけ・すじがねいりは貫通）
+    if not battle.move_executor.check_substitute_blocks_effect(ctx):
         if battle.modify_stats(ctx.defender, {"evasion": -1}, source=ctx.attacker):
             changed = True
 

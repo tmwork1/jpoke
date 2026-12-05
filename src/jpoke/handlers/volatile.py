@@ -1625,6 +1625,16 @@ def メロメロ_try_action(battle: Battle, ctx: EventContext, value: Any) -> Ha
     return HandlerReturn(value=True)
 
 
+def もらいび_modify_power(battle: Battle, ctx: AttackContext, value: int) -> HandlerReturn:
+    """もらいび状態: ほのお技の威力を1.5倍にする（重ね掛けなし・消費なし）。
+
+    交代・ひんしで場を離れるまで続き、特性の変更・無効化・メガシンカでも維持される。
+    """
+    if ctx.move.type == "ほのお":
+        value = apply_fixed_modifier(value, 6144)
+    return HandlerReturn(value=value)
+
+
 def もりののろい_add_type(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:
     """もりののろい付与時: くさタイプを added_types に追加する。"""
     if "くさ" not in ctx.source.added_types:

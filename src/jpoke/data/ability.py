@@ -1426,7 +1426,14 @@ ABILITIES: dict[AbilityName, AbilityData] = {
         }
     ),
     "スクリューおびれ": AbilityData(),
-    "すじがねいり": AbilityData(),
+    "すじがねいり": AbilityData(
+        handlers={
+            Event.ON_CHECK_HIT_SUBSTITUTE: h.AbilityHandler(
+                h.すじがねいり_bypass_substitute,
+                subject_spec="attacker:self",
+            ),
+        }
+    ),
     "すてみ": AbilityData(
         handlers={
             Event.ON_CALC_POWER_MODIFIER: h.AbilityHandler(
@@ -2268,7 +2275,17 @@ ABILITIES: dict[AbilityName, AbilityData] = {
             ),
         }
     ),
-    "にげあし": AbilityData(),
+    "にげあし": AbilityData(
+        handlers={
+            Event.ON_CHECK_TRAPPED: h.AbilityHandler(
+                h.にげあし_ignore_trapped,
+                subject_spec="source:self",
+                # 他の全ての拘束判定（きれいなぬけがらのpriority=-100を含む）より先に
+                # 確定させ、stop_eventで後続ハンドラを打ち切る。素早さ順に依存させない。
+                priority=-200,
+            ),
+        }
+    ),
     "にげごし": AbilityData(
         handlers={
             Event.ON_HP_CHANGED: h.AbilityHandler(
@@ -3497,25 +3514,9 @@ ABILITIES: dict[AbilityName, AbilityData] = {
             "mold_breaker_ignorable"
         },
         handlers={
-            Event.ON_SWITCH_IN: h.AbilityHandler(
-                h.もらいび_init_state,
-                subject_spec="source:self",
-            ),
             Event.ON_BEFORE_APPLY_MOVE: h.AbilityHandler(
                 h.もらいび_block_fire,
                 subject_spec="defender:self",
-            ),
-            Event.ON_MOVE_CHARGE: h.AbilityHandler(
-                h.もらいび_reserve_fire_boost,
-                subject_spec="attacker:self",
-            ),
-            Event.ON_MOVE_END: h.AbilityHandler(
-                h.もらいび_consume_fire_boost,
-                subject_spec="attacker:self",
-            ),
-            Event.ON_CALC_POWER_MODIFIER: h.AbilityHandler(
-                h.もらいび_modify_power,
-                subject_spec="attacker:self",
             ),
         },
     ),

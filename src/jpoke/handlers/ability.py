@@ -2146,6 +2146,11 @@ def スキルリンク_modify_hit_count(battle: Battle, ctx: AttackContext, valu
     return HandlerReturn(value=value)
 
 
+def すじがねいり_bypass_substitute(battle: Battle, ctx: AttackContext, value: bool) -> HandlerReturn:
+    """すじがねいり特性: 相手のみがわりを無視して技を使える（攻撃技・変化技とも）。"""
+    return HandlerReturn(value=False, stop_event=True)
+
+
 def すてみ_boost_power(battle: Battle, ctx: AttackContext, value: int) -> HandlerReturn:
     """すてみ特性: 反動を受ける技の威力を1.2倍にする。"""
     if ctx.move.has_flag("recoil"):
@@ -2969,12 +2974,12 @@ def どくのトゲ_maybe_poison_attacker(battle: Battle, ctx: AttackContext, va
 
 
 def どくぼうそう_modify_power(battle: Battle, ctx: AttackContext, value: int) -> HandlerReturn:
-    """どくぼうそう特性: どく・もうどく状態時に物理技の威力を1.5倍にする。"""
+    """どくぼうそう特性: どく・もうどく状態時に物理技の威力を2倍にする（チャンピオンズで1.5倍から変更）。"""
     if (
         (ctx.attacker.has_ailment("どく", "もうどく"))
         and ctx.move.category == "physical"
     ):
-        value = apply_fixed_modifier(value, 6144)
+        value = apply_fixed_modifier(value, 8192)
     return HandlerReturn(value=value)
 
 
@@ -3040,6 +3045,14 @@ def なまけ_try_action(battle: Battle, ctx: AttackContext, value: Any) -> Hand
     # state == "can_act"
     mon.ability.state = "skip_next"
     return HandlerReturn(value=value)
+
+
+def にげあし_ignore_trapped(battle: Battle, ctx: EventContext, value: bool) -> HandlerReturn:
+    """にげあし特性: 交代を邪魔する効果（かげふみ・ありじごく・バインド等）をすべて無視して交代できる。
+
+    他の拘束判定ハンドラより先に実行し、stop_eventで後続を打ち切る。
+    """
+    return HandlerReturn(value=False, stop_event=True)
 
 
 def ぬめぬめ_lower_spd_on_contact(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -4538,14 +4551,18 @@ def もふもふ_modify_damage(battle: Battle, ctx: AttackContext, value: int) -
 
 
 def もらいび_block_fire(battle: Battle, ctx: AttackContext, value: bool) -> HandlerReturn:
-    """もらいび特性: ほのお技を無効化し、炎技強化状態を有効化する。"""
+    """もらいび特性: ほのお技を無効化し、自分（特性の持ち主）にもらいび状態（ほのお技威力1.5倍）を付与する。
+
+    もらいび状態は揮発性状態として保持するため、すでに付与済みでも無効化は行う
+    （重複付与は volatile_manager.apply が失敗を返すだけで、補正は増えない）。
+    """
     if (
         not ctx.move.target == "foe"
         or ctx.move.type != "ほのお"
     ):
         return HandlerReturn(value=value)
 
-    ctx.defender.ability.state = "charged"
+    battle.volatile_manager.apply(ctx.defender, "もらいび", source=ctx.defender)
     _announce_ability_triggered(battle, ctx.defender)
     battle.add_event_log(
         ctx.attacker,
@@ -4553,42 +4570,6 @@ def もらいび_block_fire(battle: Battle, ctx: AttackContext, value: bool) -> 
         payload=FailureLogPayload(move=ctx.move.name, display_reason="もらいび")
     )
     return HandlerReturn(value=False, stop_event=True)
-
-
-def もらいび_consume_fire_boost(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
-    """もらいび特性: 行動終了時に強化を消費済みにする。"""
-    mon = ctx.attacker
-    state = mon.ability.state
-    if state == "active":
-        mon.ability.state = "idle"
-    return HandlerReturn(value=value)
-
-
-def もらいび_init_state(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:
-    """もらいび特性: 登場時に炎技強化状態を初期化する。"""
-    ctx.source.ability.state = "idle"
-    return HandlerReturn(value=value)
-
-
-def もらいび_modify_power(battle: Battle, ctx: AttackContext, value: int) -> HandlerReturn:
-    """もらいび特性: 吸収後の最初のほのお技のみ威力を1.5倍にする。"""
-    if (
-        ctx.move.type == "ほのお"
-        and ctx.attacker.ability.state == "active"
-    ):
-        value = apply_fixed_modifier(value, 6144)
-    return HandlerReturn(value=value)
-
-
-def もらいび_reserve_fire_boost(battle: Battle, ctx: AttackContext, value: bool) -> HandlerReturn:
-    """もらいび特性: ほのお技使用時に強化適用予約。"""
-    mon = ctx.attacker
-    if (
-        ctx.move.type == "ほのお"
-        and mon.ability.state == "charged"
-    ):
-        mon.ability.state = "active"
-    return HandlerReturn(value=value)
 
 
 def やるき_cure_sleep_on_enable(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:

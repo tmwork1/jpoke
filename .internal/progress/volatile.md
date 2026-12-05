@@ -51,5 +51,6 @@
 みがわり	x	x	x	x	保留	保留	x	?
 みちづれ	x	x	x	x	n/a	n/a	x	?
 メロメロ	x	x	x	x	n/a	n/a	x	?
+もらいび	x	x	x	x	n/a	n/a	x	特性もらいびで無効化したときに付与。ほのお技の威力1.5倍（持続・重ね掛けなし）
 やどりぎのタネ	x	x	x	x	x	x	x	?
 ロックオン	x	x	x	x	n/a	n/a	x	?

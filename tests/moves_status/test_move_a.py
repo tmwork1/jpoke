@@ -2,6 +2,7 @@
 
 import pytest
 from jpoke import Pokemon
+from jpoke.data.move import MOVES
 from jpoke.enums import LogCode
 from .. import test_utils as t
 
@@ -1024,8 +1025,13 @@ def test_いやなおと_みがわりを貫通してぼうぎょが下がる():
     assert defender.volatiles["みがわり"].hp == 999
 
 
+def test_いやなおと_命中率は100():
+    """いやなおと: 命中率は100（チャンピオンズで85から変更）。"""
+    assert MOVES["いやなおと"].accuracy == 100
+
+
 def test_いわなだれ_ひるみが発動する():
-    """いわなだれ: 30%でひるみを付与する。"""
+    """いわなだれ: 20%でひるみを付与する（乱数0.0で確実に発動する境界）。"""
     battle = t.start_battle(
         team0=[Pokemon("イワーク", move_names=["いわなだれ"])],
         team1=[Pokemon("カビゴン")],

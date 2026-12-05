@@ -317,7 +317,8 @@ def いわくだき_lower_defender_def(battle: Battle, ctx: AttackContext, value
 
 
 def いわなだれ_apply_flinch(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
-    return apply_volatile_to_defender(battle, ctx, value, volatile="ひるみ", chance=0.3)
+    """いわなだれ: 命中時に20%でひるませる（チャンピオンズで30%から変更）。"""
+    return apply_volatile_to_defender(battle, ctx, value, volatile="ひるみ", chance=0.2)
 
 
 def インファイト_lower_attacker_def_spd(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:

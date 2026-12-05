@@ -2,6 +2,7 @@
 
 import pytest
 from jpoke import Pokemon
+from jpoke.data.move import MOVES
 from jpoke.enums import Command, LogCode
 from .. import test_utils as t
 
@@ -864,6 +865,11 @@ def test_きんぞくおん_まもるで防がれる():
     defender = battle.actives[1]
     t.run_move(battle, 0)
     assert defender.boosts["spd"] == 0
+
+
+def test_きんぞくおん_命中率は100():
+    """きんぞくおん: 命中率は100（チャンピオンズで85から変更）。"""
+    assert MOVES["きんぞくおん"].accuracy == 100
 
 
 def test_ギアチェンジ_こうげき1段階すばやさ2段階上がる():
