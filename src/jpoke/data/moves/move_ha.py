@@ -189,7 +189,6 @@ MOVES_HA: dict[MoveName, MoveData] = {
         handlers={},  # 効果のないわざ（戦闘上の効果なし）
     ),
     "はどうだん": MoveData(
-        accuracy=None,  # 必中
         flags={"bullet", "pulse"},
         handlers={},  # 追加効果なし
     ),
@@ -455,7 +454,6 @@ MOVES_HA: dict[MoveName, MoveData] = {
         handlers={},  # 追加効果なし
     ),
     "パワーシェア": MoveData(
-        accuracy=None,  # 必中
         # マジックコートで跳ね返されない
         flags={"unreflectable"},
         handlers={
@@ -477,7 +475,6 @@ MOVES_HA: dict[MoveName, MoveData] = {
         handlers={},  # 追加効果なし
     ),
     "パワースワップ": MoveData(
-        accuracy=None,  # 必中
         # マジックコートで跳ね返されず、みがわりを貫通する
         flags={"unreflectable", "bypass_substitute"},
         handlers={
@@ -518,7 +515,6 @@ MOVES_HA: dict[MoveName, MoveData] = {
         handlers={},  # 追加効果なし
     ),
     "ひっくりかえす": MoveData(
-        accuracy=None,  # 必中
         handlers={
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.ひっくりかえす_invert_ranks,
@@ -590,7 +586,6 @@ MOVES_HA: dict[MoveName, MoveData] = {
         }
     ),
     "ファストガード": MoveData(
-        pp=16,  # champions基準（.internal/champions/move_list.txt）。Gen9本家は15
         flags={"protect"},
         handlers={
             Event.ON_TRY_MOVE_2: h.MoveHandler(
@@ -1047,7 +1042,6 @@ MOVES_HA: dict[MoveName, MoveData] = {
         }
     ),
     "へんしん": MoveData(
-        pp=12,  # champions基準（.internal/champions/move_list.txt）。旧値10はSV本家基準の移行漏れ。
         # accuracy省略=必中。潜伏中の相手への失敗はHIDDEN_MOVE_ALLOWED_MOVES側で処理される。
         flags={"non_encore", "non_copycat", "unprotectable", "unreflectable"},
         handlers={
@@ -1144,7 +1138,6 @@ MOVES_HA: dict[MoveName, MoveData] = {
         }
     ),
     "ほしがる": MoveData(
-        pp=20,  # champions基準（.internal/champions/move_list.txt）。旧値25はSV本家基準の移行漏れ。
         flags={"contact", "non_copycat"},
         handlers={
             # .internal/spec/turn.md ON_DAMAGE: 「100 はたきおとす等のアイテム効果」

@@ -407,7 +407,6 @@ MOVES_KA: dict[MoveName, MoveData] = {
         }
     ),
     "ガードシェア": MoveData(
-        accuracy=None,  # 必中
         # マジックコートで跳ね返されない
         flags={"unreflectable"},
         handlers={
@@ -417,7 +416,6 @@ MOVES_KA: dict[MoveName, MoveData] = {
         }
     ),
     "ガードスワップ": MoveData(
-        accuracy=None,  # 必中
         # マジックコートで跳ね返されず、みがわりを貫通する
         flags={"unreflectable", "bypass_substitute"},
         handlers={
@@ -531,7 +529,6 @@ MOVES_KA: dict[MoveName, MoveData] = {
         }
     ),
     "きりさく": MoveData(
-        power=80,  # M-Cで70から80に変更
         flags={"contact", "slash"},
         handlers={},  # 追加効果なし
     ),
@@ -681,7 +678,6 @@ MOVES_KA: dict[MoveName, MoveData] = {
         }
     ),
     "くろいまなざし": MoveData(
-        accuracy=None,  # 必中
         flags={"unprotectable"},
         handlers={
             Event.ON_STATUS_HIT: h.MoveHandler(

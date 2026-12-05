@@ -234,7 +234,6 @@ MOVES_TA: dict[MoveName, MoveData] = {
         }
     ),
     "ダブルアタック": MoveData(
-        pp=12,  # チャンピオンズ基準（.internal/champions/move_list.txt）。第9世代本家基準は10
         flags={"contact"},
         multi_hit={
             "min": 2,
@@ -775,7 +774,6 @@ MOVES_TA: dict[MoveName, MoveData] = {
         }
     ),
     "とおせんぼう": MoveData(
-        accuracy=None,  # 必中
         flags={"unprotectable"},
         handlers={
             Event.ON_STATUS_HIT: h.MoveHandler(
@@ -1027,7 +1025,6 @@ MOVES_TA: dict[MoveName, MoveData] = {
         }
     ),
     "トーチカ": MoveData(
-        pp=8,  # champions基準（.internal/champions/move_list.txt）。Gen9本家は10
         flags={"protect"},
         handlers={
             Event.ON_TRY_MOVE_2: h.MoveHandler(
@@ -1249,7 +1246,6 @@ MOVES_TA: dict[MoveName, MoveData] = {
         }
     ),
     "どろぼう": MoveData(
-        pp=20,  # champions基準（.internal/champions/move_list.txt）。旧値25はSV本家基準の移行漏れ。
         flags={"contact", "non_copycat"},
         handlers={
             # .internal/spec/turn.md ON_DAMAGE: 「100 はたきおとす等のアイテム効果」

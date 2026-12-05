@@ -313,7 +313,6 @@ MOVES_MA: dict[MoveName, MoveData] = {
         handlers={},  # 追加効果なし
     ),
     "みちづれ": MoveData(
-        pp=8,  # champions基準（.internal/champions/move_list.txt）。旧値5はSV本家基準の移行漏れ。
         flags={"non_copycat"},
         handlers={
             # 第七世代以降: みちづれを成功させた直後にもう一度使うと必ず失敗する
