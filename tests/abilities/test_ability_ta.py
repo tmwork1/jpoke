@@ -2261,11 +2261,11 @@ def test_どくぼうそう_どく状態でない場合は倍率なし():
 @pytest.mark.parametrize(
     "move_name, expected_modifier",
     [
-        ("たいあたり", 6144),
+        ("たいあたり", 8192),
         ("でんきショック", 4096),
     ]
 )
-def test_どくぼうそう_どく状態で物理技の威力が1_5倍(move_name: str, expected_modifier: int):
+def test_どくぼうそう_どく状態で物理技の威力が2倍(move_name: str, expected_modifier: int):
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", ability_name="どくぼうそう", move_names=[move_name])],
         team1=[Pokemon("ピカチュウ")],
@@ -2275,14 +2275,14 @@ def test_どくぼうそう_どく状態で物理技の威力が1_5倍(move_name
     assert expected_modifier == battle.damage_calculator.power_modifier
 
 
-def test_どくぼうそう_もうどく状態で物理技の威力が1_5倍():
+def test_どくぼうそう_もうどく状態で物理技の威力が2倍():
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", ability_name="どくぼうそう", move_names=["たいあたり"])],
         team1=[Pokemon("ピカチュウ")],
         ailment0=("もうどく", None),
     )
     t.run_move(battle, 0)
-    assert battle.damage_calculator.power_modifier == 6144
+    assert battle.damage_calculator.power_modifier == 8192
 
 
 def test_どしょく_HP満タンなら無効化のみで回復しない():

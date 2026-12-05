@@ -464,11 +464,6 @@ MOVES_A: dict[MoveName, MoveData] = {
         }
     ),
     "いっちょうあがり": MoveData(
-        type="ドラゴン",
-        category="physical",
-        pp=10,
-        power=80,
-        accuracy=100,
         flags={"secondary_effect"},  # 追加効果自体は無いが、ちからずく対象技として扱われる（.internal/spec/abilities/ちからずく.md参照）
         handlers={},  # しれいとう連携のランクアップはダブル専用のため対象外（実装しない）
     ),
@@ -724,10 +719,6 @@ MOVES_A: dict[MoveName, MoveData] = {
         }
     ),
     "うつしえ": MoveData(
-        type="ノーマル",
-        category="status",
-        pp=10,
-        accuracy=100,
         flags={"unprotectable", "unreflectable"},
         handlers={
             Event.ON_BEFORE_APPLY_MOVE: h.MoveHandler(

@@ -9,7 +9,7 @@ import pytest
 from jpoke import Pokemon
 from jpoke.data.item import ITEMS
 from jpoke.data.signature_items import PLATE_TO_TYPE
-from jpoke.enums import LogCode
+from jpoke.enums import Command, Interrupt, LogCode
 
 from .. import test_utils as t
 
@@ -1448,7 +1448,28 @@ def test_もらいび_おにびなど状態異常技も無効化する():
     t.run_move(battle, 1)
 
     assert not defender.has_ailment("やけど")
-    assert defender.ability.state == "charged"
+    assert defender.has_volatile("もらいび")
+
+
+def test_もらいび_かがくへんかガスで特性が無効化されても状態と威力補正が維持される():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="もらいび", move_names=["ひのこ"])],
+        team1=[
+            Pokemon("ピカチュウ", move_names=["ひのこ"]),
+            Pokemon("ドガース", ability_name="かがくへんかガス"),
+        ],
+    )
+    mon = battle.actives[0]
+    t.run_move(battle, 1)
+    assert mon.has_volatile("もらいび")
+
+    # 相手がかがくへんかガスのポケモンに交代し、特性が無効化される
+    t.run_switch(battle, 1, 1)
+    assert not mon.ability.enabled
+    assert mon.has_volatile("もらいび")
+
+    t.run_move(battle, 0)
+    assert battle.damage_calculator.power_modifier == 6144
 
 
 def test_もらいび_かたやぶりには貫通される():
@@ -1459,8 +1480,26 @@ def test_もらいび_かたやぶりには貫通される():
     defender = battle.actives[0]
     t.run_move(battle, 1)
     assert defender.hp < defender.max_hp
-    assert defender.ability.state == "idle"
+    assert not defender.has_volatile("もらいび")
     assert defender.ability.revealed is False
+
+
+def test_もらいび_バトンタッチで引き継がれない():
+    battle = t.start_battle(
+        team0=[
+            Pokemon("ピカチュウ", ability_name="もらいび", move_names=["バトンタッチ"]),
+            Pokemon("イーブイ"),
+        ],
+        team1=[Pokemon("ピカチュウ", move_names=["ひのこ"])],
+    )
+    t.run_move(battle, 1)
+    assert battle.actives[0].has_volatile("もらいび")
+
+    t.run_move(battle, 0)
+    battle.switch_manager.run_interrupt_switch(Interrupt.PIVOT)
+
+    assert battle.actives[0].name == "イーブイ"
+    assert not battle.actives[0].has_volatile("もらいび")
 
 
 def test_もらいび_まもるで防がれた場合は発動しない():
@@ -1472,8 +1511,29 @@ def test_もらいび_まもるで防がれた場合は発動しない():
     t.run_move(battle, 0)
     t.run_move(battle, 1)
 
-    assert defender.ability.state == "idle"
+    assert not defender.has_volatile("もらいび")
     assert defender.ability.revealed is False
+
+
+def test_もらいび_メガシンカ後も状態と威力補正が維持される():
+    """ヘルガー(もらいび)がメガシンカして特性がサンパワーになっても、もらいび状態は維持される。"""
+    battle = t.start_battle(
+        team0=[Pokemon("ヘルガー", ability_name="もらいび", item_name="ヘルガナイト",
+                       move_names=["ひのこ"])],
+        team1=[Pokemon("ピカチュウ", move_names=["ひのこ"])],
+    )
+    mon = battle.actives[0]
+    t.run_move(battle, 1)
+    assert mon.has_volatile("もらいび")
+
+    t.reserve_command(battle, Command.MEGAEVOL_0)
+    battle.step()
+    assert mon.name == "メガヘルガー"
+    assert mon.ability.name != "もらいび"
+    assert mon.has_volatile("もらいび")
+
+    t.run_move(battle, 0)
+    assert battle.damage_calculator.power_modifier == 6144
 
 
 def test_もらいび_交代で状態がリセットされる():
@@ -1483,38 +1543,68 @@ def test_もらいび_交代で状態がリセットされる():
     )
     defender = battle.actives[0]
 
-    # ひのこを吸収してチャージ状態へ
+    # ひのこを吸収してもらいび状態へ
     t.run_move(battle, 1)
-    assert defender.ability.state == "charged"
+    assert defender.has_volatile("もらいび")
 
     # 交代して戻ってくると状態がリセットされる
     t.run_switch(battle, 0, 1)
     t.run_switch(battle, 0, 0)
-    assert defender.ability.state == "idle"
+    assert not defender.has_volatile("もらいび")
 
 
-def test_もらいび_吸収後は最初の炎技のみ1_5倍になる():
+def test_もらいび_再吸収しても補正は増えない():
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", ability_name="もらいび", move_names=["ひのこ"])],
         team1=[Pokemon("ピカチュウ", move_names=["ひのこ"])],
     )
     defender, attacker = battle.actives
 
-    # もらいびでひのこを吸収してチャージ状態へ
     t.run_move(battle, 1)
-    assert defender.hp == defender.max_hp
-    assert defender.ability.state == "charged"
-    assert defender.ability.revealed
+    t.run_move(battle, 1)
 
-    # もらいびのチャージ状態でひのこを使うと1.5倍
+    # 2回目も無効化される
+    assert defender.hp == defender.max_hp
+    assert defender.has_volatile("もらいび")
+
     t.run_move(battle, 0)
-    assert defender.ability.state == "idle"
     assert battle.damage_calculator.power_modifier == 6144
 
-    # 2回目: idle なので等倍
+
+def test_もらいび_吸収後のほのお技は何度でも1_5倍になる():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="もらいび", move_names=["ひのこ"])],
+        team1=[Pokemon("ピカチュウ", move_names=["ひのこ"])],
+    )
+    defender, attacker = battle.actives
+
+    # もらいびでひのこを吸収してもらいび状態へ
+    t.run_move(battle, 1)
+    assert defender.hp == defender.max_hp
+    assert defender.has_volatile("もらいび")
+    assert defender.ability.revealed
+
+    # 1回目・2回目ともに1.5倍（消費されない）
+    for _ in range(2):
+        t.run_move(battle, 0)
+        assert defender.has_volatile("もらいび")
+        assert battle.damage_calculator.power_modifier == 6144
+
+
+def test_もらいび_特性が変わっても状態と威力補正が維持される():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="もらいび", move_names=["ひのこ"])],
+        team1=[Pokemon("ピカチュウ", move_names=["ひのこ"])],
+    )
+    mon = battle.actives[0]
+    t.run_move(battle, 1)
+    assert mon.has_volatile("もらいび")
+
+    battle.ability_manager.change_ability(mon, "ふみん")
+    assert mon.has_volatile("もらいび")
+
     t.run_move(battle, 0)
-    assert defender.ability.state == "idle"
-    assert battle.damage_calculator.power_modifier == 4096
+    assert battle.damage_calculator.power_modifier == 6144
 
 
 def test_もらいび_自分対象技では相手の吸収特性は発動しない():
@@ -1526,28 +1616,27 @@ def test_もらいび_自分対象技では相手の吸収特性は発動しな�
     t.run_move(battle, 0)
 
     assert attacker.has_volatile("かえんのまもり")
-    assert defender.ability.state == "idle"
+    assert not defender.has_volatile("もらいび")
 
 
-def test_もらいび_非ほのお技を挟んでも次のほのお技で1回だけ強化される():
+def test_もらいび_非ほのお技は強化されない():
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", ability_name="もらいび", move_names=["でんきショック", "ひのこ"])],
         team1=[Pokemon("ピカチュウ", move_names=["ひのこ"])],
     )
     defender, attacker = battle.actives
 
-    # ひのこを吸収してチャージ状態へ
     t.run_move(battle, 1)
-    assert defender.ability.state == "charged"
+    assert defender.has_volatile("もらいび")
 
-    # 非ほのお技を挟んでもチャージ状態のまま維持される
+    # 非ほのお技は等倍
     t.run_move(battle, 0, move_idx=0)
-    assert defender.ability.state == "charged"
+    assert battle.damage_calculator.power_modifier == 4096
+    assert defender.has_volatile("もらいび")
 
-    # 次のほのお技で1.5倍になり、消費後はidleに戻る
+    # ほのお技は1.5倍
     t.run_move(battle, 0, move_idx=1)
     assert battle.damage_calculator.power_modifier == 6144
-    assert defender.ability.state == "idle"
 
 
 if __name__ == "__main__":

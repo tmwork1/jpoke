@@ -430,6 +430,11 @@ def test_はかいこうせん_相手をひんしにしてもリチャージ状�
     assert attacker.has_volatile("リチャージ")
 
 
+def test_はがねのつばさ_命中率は100():
+    """はがねのつばさ: 命中率は100（チャンピオンズで90から変更）。"""
+    assert MOVES["はがねのつばさ"].accuracy == 100
+
+
 def test_はがねのつばさ_防御1段階上昇が発動する():
     """はがねのつばさ: 確率10%で使用者のBが1段階上昇する。"""
     battle = t.start_battle(

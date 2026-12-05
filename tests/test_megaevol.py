@@ -2,6 +2,8 @@
 import pytest
 
 from jpoke.data import MEGA_STONES
+from jpoke.data.ability import ABILITIES
+from jpoke.data.pokedex import POKEDEX
 from jpoke.model import Pokemon
 from jpoke.enums import Command
 
@@ -12,6 +14,13 @@ normal_names = [x[0] for x in MEGA_STONES.values()]
 mega_names = [x[-1] for x in MEGA_STONES.values()]
 
 stone_normal_mega = list(zip(stones, normal_names, mega_names))
+
+
+def test_MEGA_STONES_メガ後フォルムの先頭特性は全てABILITIESに存在する():
+    """メガ後フォルムの特性が未実装だとメガシンカ時にKeyErrorになるため、
+    そのようなメガストーン（シャリタツナイト等）はMEGA_STONESから除外されていること。"""
+    for stone, (_, mega_name) in MEGA_STONES.items():
+        assert POKEDEX[mega_name].abilities[0] in ABILITIES, (stone, mega_name)
 
 
 def test_megaevolve_戻り値はNone():

@@ -879,6 +879,14 @@ VOLATILES: dict[str, VolatileData] = {
             ),
         }
     ),
+    "もらいび": VolatileData(
+        handlers={
+            Event.ON_CALC_POWER_MODIFIER: h.VolatileHandler(
+                h.もらいび_modify_power,
+                subject_spec="attacker:self",
+            ),
+        }
+    ),
     "やどりぎのタネ": VolatileData(
         handlers={
             Event.ON_TURN_END: h.VolatileHandler(

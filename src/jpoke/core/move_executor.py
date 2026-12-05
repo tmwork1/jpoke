@@ -278,6 +278,23 @@ class MoveExecutor:
             return False
         return self._events.emit(Event.ON_CHECK_HIT_SUBSTITUTE, ctx, True)
 
+    def check_substitute_blocks_effect(self, ctx: AttackContext) -> bool:
+        """みがわり状態の対象に対し、技の追加効果がみがわりに防がれるかを判定する。
+
+        技自体が `bypass_substitute` フラグ等でみがわりを貫通するが、効果の一部
+        （きりばらいの回避率低下など）だけはみがわりで防がれる技のための判定。
+        技側のフラグは考慮せず、使用者の貫通効果（すりぬけ・すじがねいり）のみを見る。
+
+        Args:
+            ctx: バトルコンテキスト
+
+        Returns:
+            bool: 対象がみがわり状態で、かつ使用者がみがわりを貫通しない場合True
+        """
+        if ctx.defender is None or not ctx.defender.has_volatile("みがわり"):
+            return False
+        return self._events.emit(Event.ON_CHECK_HIT_SUBSTITUTE, ctx, True)
+
     def run_move(self, attacker: Pokemon, move: Move):
         """技を実行。
 

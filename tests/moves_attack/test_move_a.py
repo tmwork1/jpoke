@@ -1500,7 +1500,7 @@ def test_いわくだき_相手にダメージを与える():
 
 
 def test_いわなだれ_ひるみが発動する():
-    """いわなだれ: 30%でひるみを付与する。"""
+    """いわなだれ: 20%でひるみを付与する（チャンピオンズで30%から変更）。"""
     battle = t.start_battle(
         team0=[Pokemon("イワーク", move_names=["いわなだれ"])],
         team1=[Pokemon("カビゴン")],
@@ -1509,6 +1509,35 @@ def test_いわなだれ_ひるみが発動する():
     )
     t.run_move(battle, 0)
     assert battle.actives[1].has_volatile("ひるみ")
+
+
+def test_いわなだれ_ひるみ確率は20パーセント_乱数が閾値以上なら不発():
+    """いわなだれ: 追加効果の乱数が0.2以上ならひるみは発動しない（旧30%なら発動していた境界）。"""
+    battle = t.start_battle(
+        team0=[Pokemon("イワーク", move_names=["いわなだれ"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    t.fix_random(battle, 0.2)
+    t.run_move(battle, 0)
+    assert not battle.actives[1].has_volatile("ひるみ")
+
+
+def test_いわなだれ_ひるみ確率は20パーセント_乱数が閾値未満なら発動する():
+    """いわなだれ: 追加効果の乱数が0.2未満（0.19）ならひるみが発動する。"""
+    battle = t.start_battle(
+        team0=[Pokemon("イワーク", move_names=["いわなだれ"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    t.fix_random(battle, 0.19)
+    t.run_move(battle, 0)
+    assert battle.actives[1].has_volatile("ひるみ")
+
+
+def test_いわなだれ_命中率は95():
+    """いわなだれ: 命中率は95（チャンピオンズで90から変更）。"""
+    assert MOVES["いわなだれ"].accuracy == 95
 
 
 def test_インファイト_ちからずくは無関係で発動する():

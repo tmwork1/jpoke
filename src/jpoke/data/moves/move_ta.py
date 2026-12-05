@@ -546,10 +546,6 @@ MOVES_TA: dict[MoveName, MoveData] = {
         handlers={},  # 追加効果なし
     ),
     "テクスチャー": MoveData(
-        type="ノーマル",
-        category="status",
-        pp=30,
-        target="self",
         handlers={
             Event.ON_BEFORE_APPLY_MOVE: h.MoveHandler(
                 hs.テクスチャー_can_apply,
@@ -1154,11 +1150,6 @@ MOVES_TA: dict[MoveName, MoveData] = {
         handlers={},  # 追加効果なし
     ),
     "ドラゴンエナジー": MoveData(
-        type="ドラゴン",
-        category="special",
-        pp=8,
-        power=150,
-        accuracy=100,
         flags={"spread"},
         handlers={
             Event.ON_MODIFY_BASE_POWER: h.MoveHandler(

@@ -177,11 +177,7 @@ MOVES_NA: dict[MoveName, MoveData] = {
         }
     ),
     "にぎりつぶす": MoveData(
-        type="ノーマル",
-        category="physical",
-        pp=5,
         power=1,
-        accuracy=100,
         flags={"contact"},
         handlers={
             Event.ON_MODIFY_BASE_POWER: h.MoveHandler(

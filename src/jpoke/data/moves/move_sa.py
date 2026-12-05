@@ -183,11 +183,6 @@ MOVES_SA: dict[MoveName, MoveData] = {
         }
     ),
     "サンダープリズン": MoveData(
-        type="でんき",
-        category="special",
-        pp=15,
-        power=80,
-        accuracy=90,
         handlers={
             Event.ON_DAMAGE_HIT: h.MoveHandler(ha.apply_bind_to_defender)
         },
