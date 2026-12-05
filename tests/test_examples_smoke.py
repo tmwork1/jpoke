@@ -17,6 +17,10 @@ import pytest
 
 from .conftest import resolve_subprocess_python
 
+# 各サンプルをsubprocessで実行するため1件あたり数秒〜数十秒かかる。通常実行では
+# 全件skipし、`--run-slow` 指定時（CIのcoverageジョブ等）のみ実行する。
+pytestmark = pytest.mark.slow
+
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = ROOT / "examples"
 # subprocessで起動する子プロセス用のインタプリタ。sys.executableに papermill/jpoke が

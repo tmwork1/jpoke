@@ -10,8 +10,11 @@
 ## テストの実行
 
 ```powershell
-# 全テスト
+# 全テスト（`@pytest.mark.slow` の遅いテストは skip される）
 python -m pytest tests/ -v
+
+# 遅いテスト（examples スモーク等）も含めて全件実行
+python -m pytest tests/ -v --run-slow
 
 # カテゴリ別
 python -m pytest tests/abilities/ -v
