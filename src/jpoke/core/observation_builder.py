@@ -47,7 +47,16 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
         一時的に空へ差し替えてから deepcopy し、完了後直ちに復元する」
         方式を再利用している。
     """
+    assert not battle.from_observation, "観測から観測は作れない（from_observation の盤面では build を呼ばない）"
     opponent = battle.opponent(observer)
+
+    # 相手席に置く代役を取得する（実戦 Battle 側にキャッシュ。deepcopy 前に登録して
+    # コピー側の _opponent_stubs にも同じ代役が入るようにする）
+    seat = battle.players.index(observer)
+    stub = battle._opponent_stubs.get(seat)
+    if stub is None:
+        stub = observer.make_opponent_stub(opponent.username)
+        battle._opponent_stubs[seat] = stub
 
     # Battle インスタンスをコピーして、相手プレイヤーの情報を隠蔽する
     if copy_logs:
@@ -74,7 +83,53 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
     new.decision_random = battle.decision_random
     new.observer = observer
     _mask(new, opponent)
+    _replace_player(new, opponent, stub)
+    new.from_observation = True
     return new
+
+
+def _replace_player(battle: Battle, old: Player, new_player: Player) -> None:
+    """観測内の本物の相手 Player への参照をすべて代役に付け替える。
+
+    暫定処理: フェーズ2で Battle 内部の席を index 管理にしたら削除する。
+    deepcopy は Player を共有する（コピーしない）ため、そのままでは観測から
+    本物の相手に到達できてしまう。新たに Player を保持する属性を足した場合は
+    ここにも付け替えを追加すること（到達不能テストで検出される）。
+
+    Args:
+        battle: 付け替え対象の観測コピー
+        old: 本物の相手 Player
+        new_player: 代役 Player
+    """
+    def swap(ply):
+        return new_player if ply is old else ply
+
+    # 席の対応表
+    battle.players = tuple(swap(p) for p in battle.players)
+    battle._player_states_map = dict(zip(battle.players, battle._player_states))
+
+    # 勝者・保留中の勝敗ログ
+    battle.winner = swap(battle.winner)
+    tc = battle.turn_controller
+    if tc._pending_winner_log is not None:
+        tc._pending_winner_log = tuple(swap(p) for p in tc._pending_winner_log)
+
+    # フィールド系マネージャーとその Field の owners
+    managers = []
+    for value in vars(battle).values():
+        if hasattr(value, "owners") and hasattr(value, "fields"):
+            managers.append(value)
+        elif isinstance(value, list):
+            managers.extend(v for v in value if hasattr(v, "owners") and hasattr(v, "fields"))
+    for mgr in managers:
+        mgr.owners = tuple(swap(p) for p in mgr.owners)
+        for field in mgr.fields.values():
+            field.owners = tuple(swap(p) for p in field.owners)
+
+    # 登録済みハンドラの主体（サイドの場は Player が主体）
+    for handlers in battle.events.handlers.values():
+        for rh in handlers:
+            rh.registered_subject = swap(rh.registered_subject)
 
 
 def _mask(battle: Battle, player: Player):
