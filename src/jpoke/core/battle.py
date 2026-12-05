@@ -184,7 +184,8 @@ class Battle:
 
         self.copy_depth: int = 0
         self._reseed_count: int = 0
-        self.observer: Player | None = None
+        # 観測者の席 index（None は全知）。公開名 `observer` は互換プロパティ。
+        self.observer_index: int | None = None
         # 観測由来の盤面（build_observation の結果とその copy の子孫）かどうか。
         # observer が None になる copy(omniscient=True) でも引き継がれる。
         self.from_observation: bool = False
@@ -202,7 +203,8 @@ class Battle:
 
         self.turn: int = -1
         self.phase: BattlePhase = ""
-        self.winner: Player | None = None
+        # 勝者の席 index（未決着は None）。公開名 `winner` は互換プロパティ。
+        self.winner_index: int | None = None
         self.last_used_move_name: MoveName | Literal[""] = ""
         self.round_used_turn: int | None = None  # りんしょう: 直近に使われたターン番号
         self.echoed_voice_power: int = 40  # エコーボイス: 現在の威力段階
@@ -449,7 +451,7 @@ class Battle:
             new.random = Random(new.seed)
             new.decision_random = Random((new.seed + 0x9E3779B9) & 0xFFFFFFFF)
         if omniscient:
-            new.observer = None
+            new.observer_index = None
         return new
 
     @contextmanager
@@ -670,7 +672,7 @@ class Battle:
         Returns:
             SideFieldManager: 対応するサイドフィールドマネージャー
         """
-        index = self._get_player_index(source)
+        index = self.index_of_source(source)
         return self.side_managers[index]
 
     def active_side_fields(self, source: Player | Pokemon) -> list[Field]:
@@ -705,25 +707,64 @@ class Battle:
         Raises:
             Exception: ポケモンが見つからない場合
         """
-        index = self._get_player_index(mon)
+        index = self.index_of_mon(mon)
         return self.players[index]
 
-    def _get_player_index(self, source: Player | Pokemon) -> int:
-        """プレイヤーまたはポケモンからプレイヤーインデックスを取得。
+    def index_of(self, player: Player) -> int:
+        """Player の席 index (0 or 1) を取得する（内部用）。
 
-        Args:
-            source: Player または Pokemon インスタンス
+        `self.players` から同一性（`is`）で検索する。
 
-        Returns:
-            プレイヤーインデックス (0 or 1)
+        Raises:
+            ValueError: player がこの Battle の席に存在しない場合
         """
+        for i, ply in enumerate(self.players):
+            if ply is player:
+                return i
+        raise ValueError(f"Player {player} not found in battle.")
+
+    def index_of_mon(self, mon: Pokemon) -> int:
+        """ポケモンが所属する席 index (0 or 1) を取得する（内部用）。
+
+        Raises:
+            ValueError: ポケモンがどちらのチームにもいない場合
+        """
+        for i, state in enumerate(self._player_states):
+            if mon in state.team:
+                return i
+        raise ValueError(f"Source {mon} not found in battle.")
+
+    def index_of_source(self, source: Player | Pokemon) -> int:
+        """Player またはポケモンから席 index (0 or 1) を取得する（内部用）。"""
         if isinstance(source, Player):
-            return self.players.index(source)
-        else:
-            for player, state in self.player_states.items():
-                if source in state.team:
-                    return self.players.index(player)
-        raise ValueError(f"Source {source} not found in battle.")
+            return self.index_of(source)
+        return self.index_of_mon(source)
+
+    def state(self, index: int) -> PlayerState:
+        """席 index から PlayerState を取得する（内部用）。"""
+        return self._player_states[index]
+
+    @property
+    def winner(self) -> Player | None:
+        """勝者の Player（未決着は None）。内部では `winner_index` で保持する。"""
+        if self.winner_index is None:
+            return None
+        return self.players[self.winner_index]
+
+    @winner.setter
+    def winner(self, player: Player | None) -> None:
+        self.winner_index = None if player is None else self.index_of(player)
+
+    @property
+    def observer(self) -> Player | None:
+        """観測者の Player（全知は None）。内部では `observer_index` で保持する。"""
+        if self.observer_index is None:
+            return None
+        return self.players[self.observer_index]
+
+    @observer.setter
+    def observer(self, player: Player | None) -> None:
+        self.observer_index = None if player is None else self.index_of(player)
 
     def opponent(self, player: Player) -> Player:
         """相手のプレイヤーを取得する。
@@ -734,7 +775,7 @@ class Battle:
         Returns:
             Player: 対戦相手のプレイヤー
         """
-        return self.players[1 - self.players.index(player)]
+        return self.players[1 - self.index_of(player)]
 
     def foe(self, active: Pokemon) -> Pokemon:
         """相手の場のポケモンを取得する。
@@ -763,7 +804,7 @@ class Battle:
             list[Command]: 使用可能なコマンドのリスト
         """
         # 相手の観測状態でコマンドを取得する場合は、最後に利用可能だったコマンドを返す
-        if self.observer == self.opponent(player):
+        if self.observer_index == 1 - self.index_of(player):
             return self.player_states[player].last_available_commands
 
         match self.phase:
@@ -1064,7 +1105,7 @@ class Battle:
         for player, command in commands.items():
             self.command_log.append(RecordedCommand(
                 turn=record_turn,
-                player_index=self.players.index(player),
+                player_index=self.index_of(player),
                 phase="action",
                 command=command,
             ))
@@ -1655,7 +1696,7 @@ class Battle:
             idx = source
             pokemon = None
         else:
-            idx = self._get_player_index(source)
+            idx = self.index_of_source(source)
             pokemon = source.name if isinstance(source, Pokemon) else None
         self.event_logger.add(self.turn, idx, log, payload, pokemon)
 
@@ -1911,8 +1952,8 @@ class Battle:
     @property
     def side_conditions(self) -> dict:
         """poke-env 互換: observer 側のサイドフィールド状態（`side_managers[i].fields` のエイリアス）。"""
-        if self.observer:
-            idx = self.players.index(self.observer)
+        if self.observer_index is not None:
+            idx = self.observer_index
             return self.side_managers[idx].fields
         return {}
 

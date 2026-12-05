@@ -52,7 +52,7 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
 
     # 相手席に置く代役を取得する（実戦 Battle 側にキャッシュ。deepcopy 前に登録して
     # コピー側の _opponent_stubs にも同じ代役が入るようにする）
-    seat = battle.players.index(observer)
+    seat = battle.index_of(observer)
     stub = battle._opponent_stubs.get(seat)
     if stub is None:
         stub = observer.make_opponent_stub(opponent.username)
@@ -81,7 +81,7 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
     # 作られて同じ選択を繰り返す無限ループに陥る
     # （交代コマンドのみ選ばれ続け技が二度と使われない不具合の原因だった）。
     new.decision_random = battle.decision_random
-    new.observer = observer
+    new.observer_index = seat
     _mask(new, opponent)
     _replace_player(new, opponent, stub)
     new.from_observation = True
@@ -107,12 +107,6 @@ def _replace_player(battle: Battle, old: Player, new_player: Player) -> None:
     # 席の対応表
     battle.players = tuple(swap(p) for p in battle.players)
     battle._player_states_map = dict(zip(battle.players, battle._player_states))
-
-    # 勝者・保留中の勝敗ログ
-    battle.winner = swap(battle.winner)
-    tc = battle.turn_controller
-    if tc._pending_winner_log is not None:
-        tc._pending_winner_log = tuple(swap(p) for p in tc._pending_winner_log)
 
     # フィールド系マネージャーとその Field の owners
     managers = []

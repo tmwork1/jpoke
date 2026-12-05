@@ -182,7 +182,7 @@ class PokemonQuery:
         order = self.battle.turn_controller.action_order
         if not order:
             return None
-        index = self.battle.players.index(player)
+        index = self.battle.index_of(player)
         return order[0] == index
 
     def is_second_actor(self, player: Player) -> bool | None:
@@ -190,7 +190,7 @@ class PokemonQuery:
         order = self.battle.turn_controller.action_order
         if not order:
             return None
-        index = self.battle.players.index(player)
+        index = self.battle.index_of(player)
         return order[0] != index
 
     def is_hazard_immune(self, pokemon: Pokemon) -> bool:

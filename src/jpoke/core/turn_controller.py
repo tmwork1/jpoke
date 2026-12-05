@@ -28,9 +28,9 @@ class TurnController:
         self.battle = battle
         self.action_order: list[int] = []
         # judge_winner() で勝者が確定した際、GAME_WON/GAME_LOST ログの記録を
-        # 遅延させる場合に一時保持する (winner, loser) のペア。
+        # 遅延させる場合に一時保持する (勝者席 index, 敗者席 index) のペア。
         # flush_winner_log() で実際にログへ記録する。
-        self._pending_winner_log: tuple[Player, Player] | None = None
+        self._pending_winner_log: tuple[int, int] | None = None
         # 勝敗ログの自動フラッシュを抑制する区間の深さ（ネスト可能なカウンタ）。
         # begin_deferred_winner_log() 〜 end_deferred_winner_log() の間は、
         # この区間の内側で発生した他の modify_hp 呼び出し（技のダメージによる
@@ -83,11 +83,10 @@ class TurnController:
         TOD_scores = [state.tod_score() for state in self.battle.player_states.values()]
         if 0 in TOD_scores:
             loser_idx = TOD_scores.index(0)
-            loser = self.battle.players[loser_idx]
-            winner = self.battle.players[loser_idx - 1]
-            self.battle.winner = winner
-            self._pending_winner_log = (winner, loser)
-            return winner
+            winner_idx = 1 - loser_idx
+            self.battle.winner_index = winner_idx
+            self._pending_winner_log = (winner_idx, loser_idx)
+            return self.battle.players[winner_idx]
 
         return None
 
@@ -104,9 +103,9 @@ class TurnController:
             return
         if self._pending_winner_log is None:
             return
-        winner, loser = self._pending_winner_log
-        self.battle.add_event_log(winner, LogCode.GAME_WON)
-        self.battle.add_event_log(loser, LogCode.GAME_LOST)
+        winner_idx, loser_idx = self._pending_winner_log
+        self.battle.add_event_log(self.battle.players[winner_idx], LogCode.GAME_WON)
+        self.battle.add_event_log(self.battle.players[loser_idx], LogCode.GAME_LOST)
         self._pending_winner_log = None
 
     def begin_deferred_winner_log(self) -> None:
@@ -254,7 +253,7 @@ class TurnController:
             プレイヤー・状態を使って処理する。
         """
         order = [
-            self.battle.players.index(self.battle.get_player(attacker))
+            self.battle.index_of_mon(attacker)
             for attacker in self.battle.resolve_speed_order()
         ]
         for idx in order:
@@ -422,7 +421,7 @@ class TurnController:
 
         # だっしゅつパックによる割り込みフラグをフェーズに合わせて設定
         interrupt = Interrupt.ejectpack_on_after_move(
-            self.battle.players.index(player)
+            self.battle.index_of(player)
         )
         self._switch.override_ejectpack_interrupt(interrupt)
 

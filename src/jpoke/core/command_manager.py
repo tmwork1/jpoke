@@ -187,7 +187,7 @@ class CommandManager:
                     # 瀕死交代・だっしゅつパック等の割り込み交代のみを記録する。
                     battle.command_log.append(RecordedCommand(
                         turn=battle.turn,
-                        player_index=battle.players.index(ply),
+                        player_index=battle.index_of(ply),
                         phase="switch",
                         command=commands[ply],
                     ))
