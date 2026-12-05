@@ -185,6 +185,12 @@ class Battle:
         self.copy_depth: int = 0
         self._reseed_count: int = 0
         self.observer: Player | None = None
+        # 観測由来の盤面（build_observation の結果とその copy の子孫）かどうか。
+        # observer が None になる copy(omniscient=True) でも引き継がれる。
+        self.from_observation: bool = False
+        # 観測者の席 index -> 相手席に置く代役 Player のキャッシュ（実戦 Battle 上でのみ追加する）。
+        # fast_copy で dict は浅く複製され、値の Player は共有される。
+        self._opponent_stubs: dict[int, Player] = {}
 
         # 瀕死交代・緊急交代（ききかいひ・だっしゅつパック）など、そのターンの
         # Event.ON_TURN_END が既に発火した後に発生する交代処理の間だけTrueにする
@@ -502,7 +508,7 @@ class Battle:
             ThreadPoolExecutor 等で複数スレッドから同時に build_observation()
             を呼び出すと、内部状態が競合して壊れる可能性がある。
         """
-        if self.is_observation():
+        if self.from_observation:
             return self.copy(copy_logs=copy_logs)
         return observation_builder.build(self, observer, copy_logs=copy_logs)
 
@@ -764,7 +770,19 @@ class Battle:
             case "action":
                 return self.command_manager.available_action_commands(player)
             case "switch":
-                return self.command_manager.available_switch_commands(player)
+                commands = self.command_manager.available_switch_commands(player)
+                if commands or not self.from_observation:
+                    return commands
+                # 観測由来の盤面では相手の選出が公開済みの控えのみにマスクされるため、
+                # 割り込み交代が発火したのに候補が空になることがある。
+                # state.team から生存している非アクティブ個体で補完する
+                # （選出外の個体を含みうるが、観測由来の盤面は探索用の使い捨て）。
+                state = self.player_states[player]
+                return [
+                    Command.get_switch_command(i)
+                    for i, mon in enumerate(state.team)
+                    if mon is not state.active and mon.alive
+                ]
 
         raise InvalidPhaseError(f"Invalid phase: {self.phase}")
 
