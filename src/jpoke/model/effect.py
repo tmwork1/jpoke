@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
-    from jpoke.core import EventManager, Handler, Player
+    from jpoke.core import EventManager, Handler
     from jpoke.model import Pokemon
 
 from jpoke.enums import DomainEvent, Event
@@ -119,14 +119,14 @@ class GameEffect:
 
     def register_handlers(self,
                           events: EventManager,
-                          subject: Pokemon | Player) -> None:
+                          subject: Pokemon | int) -> None:
         """イベントハンドラを登録する。
 
         効果が無効化されている場合は登録を行わない。
 
         Args:
             events: イベントマネージャー
-            subject: ハンドラの対象となるポケモンまたはプレイヤー
+            subject: ハンドラの対象となるポケモンまたは席 index
         """
         if not self.enabled:
             return
@@ -140,12 +140,12 @@ class GameEffect:
 
     def unregister_handlers(self,
                             events: EventManager,
-                            subject: Pokemon | Player) -> None:
+                            subject: Pokemon | int) -> None:
         """イベントハンドラを解除する。
 
         Args:
             events: イベントマネージャー
-            subject: ハンドラの対象となるポケモンまたはプレイヤー
+            subject: ハンドラの対象となるポケモンまたは席 index
         """
         for event, handler in self.data.handlers.items():
             if isinstance(handler, list):

@@ -52,12 +52,12 @@ class EventManager:
     def update_reference(self, new: Battle):
         """ディープコピー後のBattleインスタンスへの参照を更新する。
 
-        ハンドラが参照するポケモンやプレイヤーを新しいBattleインスタンスのものに置き換える。
+        ハンドラが参照するポケモンを新しいBattleインスタンスのものに置き換える。
 
         Args:
             new: 新しいBattleインスタンス
         """
-        # ハンドラの対象に指定されているポケモンまたはプレイヤーへの参照を更新する
+        # ハンドラの対象に指定されているポケモンへの参照を更新する
         old = self.battle
         for handlers in self.handlers.values():
             for rh in handlers:
@@ -72,13 +72,13 @@ class EventManager:
     def on(self,
            event: Event | DomainEvent,
            handler: Handler,
-           subject: Pokemon | Player):
+           subject: Pokemon | int):
         """イベントにハンドラを登録する。
 
         Args:
             event: 登録するイベントタイプ
             handler: ハンドラ定義
-            subject: ハンドラの主体（ポケモンまたはプレイヤー）
+            subject: ハンドラの主体（ポケモンまたは席 index）
         """
         self.handlers.setdefault(event, []).append(
             RegisteredHandler(handler, subject)
@@ -87,13 +87,13 @@ class EventManager:
     def off(self,
             event: Event | DomainEvent,
             handler: Handler,
-            subject: Pokemon | Player):
+            subject: Pokemon | int):
         """イベントからハンドラを解除する。
 
         Args:
             event: 解除するイベントタイプ
             handler: ハンドラ定義
-            subject: ハンドラの対象（ポケモンまたはプレイヤー）
+            subject: ハンドラの対象（ポケモンまたは席 index）
         """
         if event not in self.handlers:
             return

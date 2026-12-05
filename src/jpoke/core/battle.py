@@ -241,7 +241,7 @@ class Battle:
         self.terrain_manager: TerrainManager = TerrainManager(self)
         self.global_manager: GlobalFieldManager = GlobalFieldManager(self)
         self.side_managers: list[SideFieldManager] = [
-            SideFieldManager(self, ply) for ply in self.players
+            SideFieldManager(self, i) for i in range(len(self.players))
         ]
 
         self.option: BattleOption = BattleOption(

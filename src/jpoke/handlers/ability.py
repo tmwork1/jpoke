@@ -4440,11 +4440,11 @@ def メガソーラー_activate(battle: Battle, ctx: AttackContext, value: Any) 
         if original_name != "はれ":
             # 元天候のハンドラを解除してから「はれ」のハンドラを登録する
             if wm.fields[original_name].is_active:
-                for player in wm.fields[original_name].owners:
-                    wm.fields[original_name].unregister_handlers(battle.events, player)
+                for owner in wm.fields[original_name].owners:
+                    wm.fields[original_name].unregister_handlers(battle.events, owner)
             wm.fields["はれ"].count = 1
-            for player in wm.fields["はれ"].owners:
-                wm.fields["はれ"].register_handlers(battle.events, player)
+            for owner in wm.fields["はれ"].owners:
+                wm.fields["はれ"].register_handlers(battle.events, owner)
 
         wm.current_name = "はれ"
         mon.ability.saved_weather_version = wm.change_version
@@ -4480,12 +4480,12 @@ def メガソーラー_deactivate(battle: Battle, ctx: AttackContext, value: Any
         original_name = mon.ability.saved_weather_name
         if original_name != "はれ":
             # 「はれ」のハンドラを解除して元天候のハンドラを復元する
-            for player in wm.fields["はれ"].owners:
-                wm.fields["はれ"].unregister_handlers(battle.events, player)
+            for owner in wm.fields["はれ"].owners:
+                wm.fields["はれ"].unregister_handlers(battle.events, owner)
             wm.fields["はれ"].count = mon.ability.saved_weather_count
             if wm.fields[original_name].is_active:
-                for player in wm.fields[original_name].owners:
-                    wm.fields[original_name].register_handlers(battle.events, player)
+                for owner in wm.fields[original_name].owners:
+                    wm.fields[original_name].register_handlers(battle.events, owner)
         wm.current_name = original_name
 
     mon.ability.state = ""

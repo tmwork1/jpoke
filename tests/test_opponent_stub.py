@@ -330,9 +330,8 @@ def test_観測_サイドの場が両側にある局面でも本物の相手に�
         mgr.apply("ステルスロック", 1)
     obs = battle.build_observation(me)
     _assert_unreachable(obs, foe)
-    stub = obs.opponent(me)
-    assert obs.side_managers[1].owners == (stub,)
-    assert obs.side_managers[1].fields["リフレクター"].owners == (stub,)
+    assert obs.side_managers[1].owners == (1,)
+    assert obs.side_managers[1].fields["リフレクター"].owners == (1,)
 
 
 def test_観測_実戦のcopyは本物のプレイヤーのまま():

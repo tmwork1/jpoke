@@ -89,41 +89,18 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
 
 
 def _replace_player(battle: Battle, old: Player, new_player: Player) -> None:
-    """観測内の本物の相手 Player への参照をすべて代役に付け替える。
+    """観測内の本物の相手 Player を代役に差し替える。
 
-    暫定処理: フェーズ2で Battle 内部の席を index 管理にしたら削除する。
-    deepcopy は Player を共有する（コピーしない）ため、そのままでは観測から
-    本物の相手に到達できてしまう。新たに Player を保持する属性を足した場合は
-    ここにも付け替えを追加すること（到達不能テストで検出される）。
+    席 index 化により、Battle 内部は Player ではなく席 index で状態を持つため、
+    付け替えは席の対応表（`players` と `_player_states_map`）だけでよい。
 
     Args:
         battle: 付け替え対象の観測コピー
         old: 本物の相手 Player
         new_player: 代役 Player
     """
-    def swap(ply):
-        return new_player if ply is old else ply
-
-    # 席の対応表
-    battle.players = tuple(swap(p) for p in battle.players)
+    battle.players = tuple(new_player if p is old else p for p in battle.players)
     battle._player_states_map = dict(zip(battle.players, battle._player_states))
-
-    # フィールド系マネージャーとその Field の owners
-    managers = []
-    for value in vars(battle).values():
-        if hasattr(value, "owners") and hasattr(value, "fields"):
-            managers.append(value)
-        elif isinstance(value, list):
-            managers.extend(v for v in value if hasattr(v, "owners") and hasattr(v, "fields"))
-    for mgr in managers:
-        mgr.owners = tuple(swap(p) for p in mgr.owners)
-        for field in mgr.fields.values():
-            field.owners = tuple(swap(p) for p in field.owners)
-
-    # 登録済みハンドラの主体（サイドの場は Player が主体）
-    for handlers in battle.events.handlers.values():
-        for rh in handlers:
-            rh.registered_subject = swap(rh.registered_subject)
 
 
 def _mask(battle: Battle, player: Player):

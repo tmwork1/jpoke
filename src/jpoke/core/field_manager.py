@@ -6,7 +6,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Any, get_args, Generic, Iterable, TypeVar, cast
 if TYPE_CHECKING:
-    from jpoke.core import Battle, Player, EventManager
+    from jpoke.core import Battle, EventManager
     from jpoke.model import Pokemon
 
 from jpoke.utils import fast_copy
@@ -29,16 +29,16 @@ class BaseFieldManager(Generic[T]):
         このクラスは直接インスタンス化せず、専用の管理クラスを使用すること。
     """
 
-    def __init__(self, battle: Battle, owners: tuple[Player, ...], fields: dict[T, Field]):
+    def __init__(self, battle: Battle, owners: tuple[int, ...], fields: dict[T, Field]):
         """BaseFieldManagerを初期化する。
 
         Args:
             battle: 親となるBattleインスタンス
-            owners: フィールド効果の所有者リスト
+            owners: フィールド効果の所有者（席 index）のタプル
             fields: フィールド名とFieldオブジェクトの辞書
         """
         self.battle: Battle = battle
-        self.owners: tuple[Player, ...] = owners
+        self.owners: tuple[int, ...] = owners
         self.fields: dict[T, Field] = fields
 
     def __deepcopy__(self, memo):
@@ -93,8 +93,8 @@ class BaseFieldManager(Generic[T]):
             raise ValueError("フィールドの持続ターン数は1以上でなければなりません。")
         field = self.get(name)
         field.count = count
-        for player in field.owners:
-            field.register_handlers(self._events, player)
+        for owner in field.owners:
+            field.register_handlers(self._events, owner)
         self.battle.add_event_log(
             field.owners[0], LogCode.FIELD_STARTED,
             payload=FieldPayload(field=field.name, count=count)
@@ -110,8 +110,8 @@ class BaseFieldManager(Generic[T]):
             payload=FieldPayload(field=field_name)
         )
         self._events.emit(Event.ON_FIELD_DEACTIVATE, value=field)
-        for player in field.owners:
-            field.unregister_handlers(self._events, player)
+        for owner in field.owners:
+            field.unregister_handlers(self._events, owner)
 
     def _has_turn_end_tick(self, field: Field) -> bool:
         """このフィールドがEvent.ON_TURN_ENDで自動的にカウントダウンされる種類かどうかを判定する。
@@ -141,12 +141,12 @@ class ExclusiveFieldManager(BaseFieldManager[T]):
             参照）。
     """
 
-    def __init__(self, battle: Battle, owners: tuple[Player, ...], kind: Any):
+    def __init__(self, battle: Battle, owners: tuple[int, ...], kind: Any):
         """ExclusiveFieldManagerを初期化する。
 
         Args:
             battle: Battleインスタンス
-            owners: フィールド効果の所有者リスト
+            owners: フィールド効果の所有者（席 index）のタプル
             kind: フィールドタイプ（Weather, Terrainなど）。
                 実体はクラスではなく `Literal[...]` の型エイリアスで、
                 get_args() で列挙値を取り出すためだけに使う（type[T] は型として不正確なため Any にしている）
@@ -260,12 +260,12 @@ class StackableFieldManager(BaseFieldManager[T]):
     複数の効果が同時に有効になれます（例：リフレクター、ひかりのかべ、まきびしなど）。
     """
 
-    def __init__(self, battle: Battle, owners: tuple[Player, ...], kind: Any):
+    def __init__(self, battle: Battle, owners: tuple[int, ...], kind: Any):
         """StackableFieldManagerを初期化する。
 
         Args:
             battle: Battleインスタンス
-            owners: フィールド効果の所有者リスト
+            owners: フィールド効果の所有者（席 index）のタプル
             kind: フィールドタイプ（GlobalField, SideFieldなど）。
                 実体はクラスではなく `Literal[...]` の型エイリアスで、
                 get_args() で列挙値を取り出すためだけに使う（type[T] は型として不正確なため Any にしている）
@@ -332,7 +332,7 @@ class WeatherManager(ExclusiveFieldManager[WeatherName]):
     """
 
     def __init__(self, battle: Battle):
-        super().__init__(battle, battle.players, WeatherName)
+        super().__init__(battle, tuple(range(len(battle.players))), WeatherName)
 
     @property
     def active(self) -> Field:
@@ -361,7 +361,7 @@ class TerrainManager(ExclusiveFieldManager[TerrainName]):
     """
 
     def __init__(self, battle: Battle):
-        super().__init__(battle, battle.players, TerrainName)
+        super().__init__(battle, tuple(range(len(battle.players))), TerrainName)
 
 
 class GlobalFieldManager(StackableFieldManager[GlobalFieldName]):
@@ -371,7 +371,7 @@ class GlobalFieldManager(StackableFieldManager[GlobalFieldName]):
     """
 
     def __init__(self, battle: Battle):
-        super().__init__(battle, battle.players, GlobalFieldName)
+        super().__init__(battle, tuple(range(len(battle.players))), GlobalFieldName)
 
 
 class SideFieldManager(StackableFieldManager[SideFieldName]):
@@ -381,12 +381,12 @@ class SideFieldManager(StackableFieldManager[SideFieldName]):
     片方のプレイヤー側の場にのみ影響する効果を管理します。
     """
 
-    def __init__(self, battle: Battle, owner: Player):
+    def __init__(self, battle: Battle, owner: int):
         """SideFieldManagerを初期化する。
 
         Args:
             battle: Battleインスタンス
-            owner: 効果を管理するプレイヤー
+            owner: 効果を管理する席 index
         """
         super().__init__(battle, (owner,), SideFieldName)
 
@@ -454,18 +454,18 @@ class SideFieldManager(StackableFieldManager[SideFieldName]):
             changed = True
 
             if active_self:
-                for player in field_self.owners:
-                    field_self.unregister_handlers(self._events, player)
+                for owner in field_self.owners:
+                    field_self.unregister_handlers(self._events, owner)
             if active_other:
-                for player in field_other.owners:
-                    field_other.unregister_handlers(other._events, player)
+                for owner in field_other.owners:
+                    field_other.unregister_handlers(other._events, owner)
 
             field_self.count, field_other.count = field_other.count, field_self.count
 
             if field_self.is_active:
-                for player in field_self.owners:
-                    field_self.register_handlers(self._events, player)
+                for owner in field_self.owners:
+                    field_self.register_handlers(self._events, owner)
             if field_other.is_active:
-                for player in field_other.owners:
-                    field_other.register_handlers(other._events, player)
+                for owner in field_other.owners:
+                    field_other.register_handlers(other._events, owner)
         return changed
