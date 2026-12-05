@@ -18,7 +18,7 @@ stone_normal_mega = list(zip(stones, normal_names, mega_names))
 
 def test_MEGA_STONES_メガ後フォルムの先頭特性は全てABILITIESに存在する():
     """メガ後フォルムの特性が未実装だとメガシンカ時にKeyErrorになるため、
-    そのようなメガストーン（シャリタツナイト等）はMEGA_STONESから除外されていること。"""
+    そのようなメガストーンはMEGA_STONESから除外されていること。"""
     for stone, (_, mega_name) in MEGA_STONES.items():
         assert POKEDEX[mega_name].abilities[0] in ABILITIES, (stone, mega_name)
 
@@ -85,6 +85,37 @@ def test_メガシンカ_フォルムが変わる(stone: str, normal_name: str, 
     mon = battle.actives[0]
     assert mon.name == mega_name
     assert mon.ability.name == mon.data.abilities[0]
+
+
+def test_メガシンカ_メガシャリタツはとくじょうで特攻が1段階上がる():
+    battle = t.start_battle(
+        team0=[Pokemon("シャリタツ(そった)", item_name="シャリタツナイト")],
+        team1=[Pokemon("ピカチュウ")],
+    )
+    assert battle.actives[0].boosts["spa"] == 0
+
+    t.reserve_command(battle, Command.MEGAEVOL_0)
+    battle.step()
+
+    mon = battle.actives[0]
+    assert mon.name == "メガシャリタツ"
+    assert mon.ability.name == "とくじょう"
+    assert mon.boosts["spa"] == 1
+
+
+def test_メガシンカ_メガヒードランはみずがためでみず技を受けると防御が2段階上がる():
+    battle = t.start_battle(
+        team0=[Pokemon("ヒードラン", item_name="ヒードラナイト")],
+        team1=[Pokemon("ピカチュウ", move_names=["みずでっぽう"])],
+    )
+    t.reserve_command(battle, Command.MEGAEVOL_0)
+    battle.step()
+
+    mon = battle.actives[0]
+    assert mon.name == "メガヒードラン"
+    assert mon.ability.name == "みずがため"
+    assert 0 < mon.hp < mon.max_hp
+    assert mon.boosts["def"] == 2
 
 
 def test_メガシンカ_直後に特性が起動する():

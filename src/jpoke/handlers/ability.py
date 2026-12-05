@@ -2795,6 +2795,18 @@ def とうそうしん_modify_power(battle: Battle, ctx: AttackContext, value: i
     return HandlerReturn(value=value)
 
 
+def とくじょう_boost_C(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:
+    """とくじょう特性: 場に出るたびにとくこうが1段階上がる。
+
+    ふとうのけん等と異なり、1回の戦闘での発動回数に制限はない。
+    メガシンカで特性を得たときや、特性が再び有効になったときにも発動する。
+    """
+    mon = ctx.source
+    if battle.modify_stats(mon, {"spa": +1}, source=mon):
+        _announce_ability_triggered(battle, mon)
+    return HandlerReturn(value=value)
+
+
 def とびだすなかみ_retaliate_on_ko(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """とびだすなかみ特性: 攻撃技でひんしになったとき攻撃者に反撃ダメージを与える。
 
