@@ -168,6 +168,8 @@ def _mask_ability(battle: Battle, mon: Pokemon, is_active: bool):
         if is_active:
             mon.ability.unregister_handlers(battle.events, mon)
         mon.ability = Ability()
+        # 空プレースホルダは「未公開」を表す（GameEffect の既定は revealed=True）
+        mon.ability.revealed = False
         if is_active:
             mon.ability.register_handlers(battle.events, mon)
 
@@ -188,6 +190,8 @@ def _mask_item(battle: Battle, mon: Pokemon, is_active: bool):
         if is_active:
             mon.item.unregister_handlers(battle.events, mon)
         mon.item = Item()
+        # 空プレースホルダは「未公開」を表す（GameEffect の既定は revealed=True）
+        mon.item.revealed = False
         if is_active:
             mon.item.register_handlers(battle.events, mon)
 

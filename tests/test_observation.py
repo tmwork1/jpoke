@@ -92,6 +92,42 @@ def test_観測でcopy_logs省略時は従来通り全履歴が引き継がれ�
     assert obs.event_logger.logs == battle.event_logger.logs
 
 
+def test_観測で公開済みの特性と持ち物はrevealedがTrueのまま残る():
+    """公開済みの特性・持ち物はマスクされず revealed=True のまま見える。"""
+    battle = t.start_battle(
+        team0=[Pokemon("フシギダネ")],
+        team1=[_build_hidden_pokemon()],
+    )
+    observer, _ = battle.players
+    opponent = battle.actives[1]
+    opponent.ability.revealed = True
+    opponent.item.revealed = True
+
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert masked.ability.name == "せいでんき"
+    assert masked.ability.revealed is True
+    assert masked.item.name == "たべのこし"
+    assert masked.item.revealed is True
+
+
+def test_観測で未公開の特性と持ち物のプレースホルダはrevealedがFalseになる():
+    """マスク後の空プレースホルダは name が空かつ revealed=False（bug03回帰）。"""
+    battle = t.start_battle(
+        team0=[Pokemon("フシギダネ")],
+        team1=[_build_hidden_pokemon()],
+    )
+    observer, _ = battle.players
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert masked.ability.name == ""
+    assert masked.ability.revealed is False
+    assert masked.item.name == ""
+    assert masked.item.revealed is False
+
+
 def test_観測で相手のHP割合が維持される():
     """努力値マスキングで最大HPが変わっても、observerに見えるHP割合は実際の値と一致する（絶対量ではない）。"""
     battle = t.start_battle(
