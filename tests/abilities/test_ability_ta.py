@@ -1532,6 +1532,43 @@ def test_とうそうしん_威力補正(gendar0: Gender, gendar1: Gender, expec
     assert expected_modifier == battle.damage_calculator.power_modifier
 
 
+def test_とくじょう_かがくへんかガス解除後に発動する():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="かがくへんかガス"), Pokemon("ピカチュウ")],
+        team1=[Pokemon("ピカチュウ", ability_name="とくじょう")],
+    )
+    mon = battle.actives[1]
+    assert mon.boosts["spa"] == 0
+    t.run_switch(battle, 0, 1)
+    assert mon.boosts["spa"] == 1
+
+
+def test_とくじょう_場に出るたびに特攻が1段階上がる():
+    """とくじょう: ふとうのけん等と異なり、交代して再度場に出たときも発動する。"""
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="とくじょう"), Pokemon("イーブイ")],
+        team1=[Pokemon("カビゴン")],
+    )
+    mon = battle.actives[0]
+    assert mon.boosts["spa"] == 1
+    t.run_switch(battle, 0, 1)
+    t.run_switch(battle, 0, 0)
+    assert battle.actives[0] is mon
+    assert mon.boosts["spa"] == 1
+
+
+def test_とくじょう_発動ログに特性名が記録される():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="とくじょう")],
+        team1=[Pokemon("カビゴン")],
+    )
+    assert any(
+        log.log == LogCode.ABILITY_TRIGGERED
+        and getattr(log.payload, "ability", None) == "とくじょう"
+        for log in battle.event_logger.logs
+    )
+
+
 def test_とびだすなかみ_KOされなければダメージなし():
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", move_names=["たいあたり"])],

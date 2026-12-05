@@ -3644,6 +3644,72 @@
     "name": "イッカネズミ(よにんかぞく)",
     "reason": "langmap/_form_langmap.csv の exclude列により除外指定(和名\"イッカネズミ(よにんかぞく)\")"
   },
+  "tatsugiridroopymega": {
+    "showdown_id": "tatsugiridroopymega",
+    "showdown_name": "Tatsugiri-Droopy-Mega",
+    "num": 978,
+    "forme": "Droopy-Mega",
+    "baseForme": "",
+    "types": [
+      "ドラゴン",
+      "みず"
+    ],
+    "abilities": [
+      "とくじょう"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 65,
+      "def": 90,
+      "spa": 135,
+      "spd": 125,
+      "spe": 92
+    },
+    "weight": 24,
+    "height": 0.3,
+    "prevo": "",
+    "evos": [],
+    "genderRatio": {
+      "M": 0.5,
+      "F": 0.5
+    },
+    "requiredItem": "シャリタツナイト",
+    "name": "メガシャリタツ",
+    "reason": "langmap/_form_langmap.csv の exclude列により除外指定(和名\"メガシャリタツ\")"
+  },
+  "tatsugiristretchymega": {
+    "showdown_id": "tatsugiristretchymega",
+    "showdown_name": "Tatsugiri-Stretchy-Mega",
+    "num": 978,
+    "forme": "Stretchy-Mega",
+    "baseForme": "",
+    "types": [
+      "ドラゴン",
+      "みず"
+    ],
+    "abilities": [
+      "とくじょう"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 65,
+      "def": 90,
+      "spa": 135,
+      "spd": 125,
+      "spe": 92
+    },
+    "weight": 24,
+    "height": 0.3,
+    "prevo": "",
+    "evos": [],
+    "genderRatio": {
+      "M": 0.5,
+      "F": 0.5
+    },
+    "requiredItem": "シャリタツナイト",
+    "name": "メガシャリタツ",
+    "reason": "langmap/_form_langmap.csv の exclude列により除外指定(和名\"メガシャリタツ\")"
+  },
   "gimmighoulroaming": {
     "showdown_id": "gimmighoulroaming",
     "showdown_name": "Gimmighoul-Roaming",

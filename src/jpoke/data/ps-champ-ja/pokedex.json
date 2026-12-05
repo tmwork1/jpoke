@@ -20322,6 +20322,37 @@
     },
     "requiredItem": ""
   },
+  "メガヒードラン": {
+    "showdown_id": "heatranmega",
+    "showdown_name": "Heatran-Mega",
+    "num": 485,
+    "forme": "Mega",
+    "baseForme": "",
+    "types": [
+      "ほのお",
+      "はがね"
+    ],
+    "abilities": [
+      "みずがため"
+    ],
+    "baseStats": {
+      "hp": 91,
+      "atk": 120,
+      "def": 106,
+      "spa": 175,
+      "spd": 141,
+      "spe": 67
+    },
+    "weight": 570,
+    "height": 2.8,
+    "prevo": "",
+    "evos": [],
+    "genderRatio": {
+      "M": 0.5,
+      "F": 0.5
+    },
+    "requiredItem": "ヒードラナイト"
+  },
   "レジギガス": {
     "showdown_id": "regigigas",
     "showdown_name": "Regigigas",
@@ -40243,7 +40274,7 @@
     },
     "requiredItem": ""
   },
-  "シャリタツ": {
+  "メガシャリタツ": {
     "showdown_id": "tatsugiricurlymega",
     "showdown_name": "Tatsugiri-Curly-Mega",
     "num": 978,
@@ -40254,7 +40285,7 @@
       "みず"
     ],
     "abilities": [
-      "Special Order"
+      "とくじょう"
     ],
     "baseStats": {
       "hp": 68,

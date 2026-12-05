@@ -14,8 +14,7 @@ def _build_mega_stones() -> dict[ItemName, tuple[PokemonName, PokemonName]]:
 
     また、メガ後フォルムの先頭の特性が`ABILITIES`に存在しないもの（pokedex.jsonで特性が
     日本語に翻訳されておらず、特性も未実装のフォルム）は対象外とする。対象に含めると
-    メガシンカ時に特性の解決でKeyErrorになるため
-    （例: シャリタツナイト → メガシャリタツ の特性「Special Order」）。
+    メガシンカ時に特性の解決でKeyErrorになるため。
     """
     by_num: dict[int, list[tuple[PokemonName, dict]]] = {}
     for name, entry in _pokedex_data.items():

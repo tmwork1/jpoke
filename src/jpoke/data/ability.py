@@ -2057,6 +2057,18 @@ ABILITIES: dict[AbilityName, AbilityData] = {
             )
         }
     ),
+    "とくじょう": AbilityData(
+        handlers={
+            Event.ON_SWITCH_IN: h.AbilityHandler(
+                h.とくじょう_boost_C,
+                subject_spec="source:self",
+            ),
+            Event.ON_ABILITY_ENABLED: h.AbilityHandler(
+                h.とくじょう_boost_C,
+                subject_spec="source:self",
+            ),
+        }
+    ),
     "とびだすなかみ": AbilityData(
         handlers={
             Event.ON_BEGIN_MOVE: h.AbilityHandler(
