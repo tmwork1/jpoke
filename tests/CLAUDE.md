@@ -2,6 +2,8 @@
 
 `tests/test_utils.py` の各ヘルパーを再利用する。
 
+数秒以上かかるテストには `@pytest.mark.slow` を付ける（通常実行では skip され、`--run-slow` 指定時とCIのcoverageジョブでのみ実行される）。
+
 ## fuzz回帰テストのflaky対策（重要）
 
 `tests/test_fuzz_regressions.py` のように `battle.step(...)` でターンを進行させた後、

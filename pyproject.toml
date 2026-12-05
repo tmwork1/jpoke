@@ -63,6 +63,7 @@ jpoke = ["py.typed"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = ["slow: 実行に時間がかかるテスト（--run-slow 指定時のみ実行）"]
 
 [tool.ruff]
 line-length = 200
