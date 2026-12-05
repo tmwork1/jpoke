@@ -564,6 +564,44 @@ def test_reseedTrueにより兄弟ノード間でsimの乱数系列が独立す�
     )
 
 
+def test_resolve_estimated_commands_required_moveのとき交代コマンドを除外する():
+    """BUG02回帰: 相手の required_command_type が "move"（switchフェーズで後攻かつ
+    生存）のとき、推定コマンド列挙に交代コマンドが混入しないこと。混入すると
+    sim.step() の validate_command() で InvalidCommandError になる。
+    """
+    class EstimatorPlayer(MinimaxPlayer):
+        def estimate_opponent_team(self, battle: Battle) -> None:
+            pass
+
+    player1 = EstimatorPlayer(username="SearchPlayer")
+    player1.team = [
+        Pokemon("ヒトカゲ", item_name="", move_names=["たいあたり"]),
+        Pokemon("ピカチュウ", item_name="", move_names=["たいあたり"]),
+    ]
+    player2 = Player(username="RandomPlayer")
+    player2.team = [
+        Pokemon("ゼニガメ", item_name="", move_names=["たいあたり", "みずでっぽう"]),
+        Pokemon("フシギダネ", item_name="", move_names=["たいあたり"]),
+    ]
+
+    battle = Battle(player1, player2, n_selected=2, seed=1)
+    battle.start()
+    assert player1._has_estimate_opponent()
+
+    state = battle.player_states[player2]
+    state.required_command_type = "any"
+    assert any(c.is_switch for c in player1._resolve_estimated_commands(battle, player2))
+
+    state.required_command_type = "move"
+    commands = player1._resolve_estimated_commands(battle, player2)
+    assert commands
+    assert not any(c.is_switch for c in commands)
+
+    state.required_command_type = "switch"
+    commands = player1._resolve_estimated_commands(battle, player2)
+    assert commands and all(c.is_switch for c in commands)
+
+
 def test_score_command未実装のTreeSearchPlayerはNotImplementedErrorになる():
     """TreeSearchPlayer はスコア計算アルゴリズムを持たない抽象度の高い探索
     フレームワーク基底のため、_score_command をオーバーライドしないまま
