@@ -34,11 +34,6 @@ MOVES_MA: dict[MoveName, MoveData] = {
         }
     ),
     "マグマストーム": MoveData(
-        type="ほのお",
-        category="special",
-        pp=5,
-        power=100,
-        accuracy=75,
         handlers={
             Event.ON_DAMAGE_HIT: h.MoveHandler(ha.apply_bind_to_defender)
         },
@@ -229,11 +224,6 @@ MOVES_MA: dict[MoveName, MoveData] = {
         }
     ),
     "ミストボール": MoveData(
-        type="エスパー",
-        category="special",
-        pp=5,
-        power=95,
-        accuracy=100,
         flags={"bullet", "secondary_effect"},
         handlers={
             Event.ON_DAMAGE_HIT: h.MoveHandler(

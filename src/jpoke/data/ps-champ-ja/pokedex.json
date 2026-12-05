@@ -40243,6 +40243,37 @@
     },
     "requiredItem": ""
   },
+  "シャリタツ": {
+    "showdown_id": "tatsugiricurlymega",
+    "showdown_name": "Tatsugiri-Curly-Mega",
+    "num": 978,
+    "forme": "Curly-Mega",
+    "baseForme": "",
+    "types": [
+      "ドラゴン",
+      "みず"
+    ],
+    "abilities": [
+      "Special Order"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 65,
+      "def": 90,
+      "spa": 135,
+      "spd": 125,
+      "spe": 92
+    },
+    "weight": 24,
+    "height": 0.3,
+    "prevo": "",
+    "evos": [],
+    "genderRatio": {
+      "M": 0.5,
+      "F": 0.5
+    },
+    "requiredItem": "シャリタツナイト"
+  },
   "コノヨザル": {
     "showdown_id": "annihilape",
     "showdown_name": "Annihilape",
