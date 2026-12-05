@@ -439,7 +439,13 @@ class TreeSearchPlayer(Player):
         required = battle.player_states[opponent].required_command_type
         if required == "switch":
             return battle.command_manager.available_switch_commands(opponent)
-        return battle.command_manager.available_action_commands(opponent)
+        commands = battle.command_manager.available_action_commands(opponent)
+        # "move"（switch フェーズで後攻かつ生存している側は技コマンドの予約のみ必要）の
+        # ときは交代コマンドを除外する。漏らすと sim.step() の validate_command() で
+        # InvalidCommandError になる。None/"any" は `_mask_command` と同様に絞り込まない。
+        if required not in (None, "any"):
+            commands = [cmd for cmd in commands if cmd.is_type(required)]
+        return commands
 
     def evaluate_commands(self, battle: Battle) -> dict[Command, float]:
         """現在の盤面での自分の各合法手の評価値一覧を返す（デバッグ・読み筋確認用）。
