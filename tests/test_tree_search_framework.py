@@ -17,9 +17,6 @@ from jpoke.enums import Command
 from jpoke.model import Move
 from jpoke.players import MinimaxPlayer, TreeSearchPlayer
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
-
 
 def test_configure_simが各分岐でsim_step実行前に呼ばれる():
     """FW-U4残: configure_sim に渡した関数が、各分岐の sim.step() 実行前に
@@ -794,3 +791,7 @@ def test_相手の合法手が未公開の場合fallbackに委譲される():
     battle.step()  # 例外にならないこと
 
     assert player1.fallback_calls == [1]
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

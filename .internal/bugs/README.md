@@ -1,0 +1,21 @@
+# バグログ
+
+jpoke 本体の不具合のうち、即時修正せずに記録しておくものを置く。
+主に sibling repo `poke-arena-local`(jpoke を editable 依存として使う研究プロジェクト)の
+実験中に発見されたもの。
+
+## 運用ルール
+
+- **1バグ = 1ファイル**。`bugNN_<短い英語スラッグ>.md` で作成し、下の索引に1行追加する。
+- 各ファイルには 症状 / 再現条件 / 根本原因 / 該当箇所 / 推奨修正方針 / ステータス を書く。
+- 行番号は発見時点のもの。参照時は関数名・シンボルで再確認する。
+- ステータスは `未修正` / `修正方針提示済み` / `修正済み(コミットSHA)` のいずれかで明記する。
+  修正したら回帰テストのパスもファイルに追記する。
+
+## 索引
+
+| # | ファイル | 概要 | ステータス |
+|---|---|---|---|
+| 1 | [bug01_depth2_faint_switch_indexerror.md](bug01_depth2_faint_switch_indexerror.md) | 深さ2探索で瀕死交代割り込み時に `IndexError`(`_best_command` 内側plyが復元フォールバックを欠く) | 修正済み(`a20b0482e`) |
+| 2 | [bug02_estimate_hook_move_reservation_switch_leak.md](bug02_estimate_hook_move_reservation_switch_leak.md) | `estimate_opponent_team` 使用時、相手が「move予約」状態でも交代コマンドが候補に漏れ `InvalidCommandError`(`_resolve_estimated_commands` が `required_command_type == "move"` を未考慮) | 修正済み(`feature/fix-bugs-02-03`) |
+| 3 | [bug03_masked_ability_item_placeholder_revealed_true.md](bug03_masked_ability_item_placeholder_revealed_true.md) | マスキング後、特性/持ち物候補が2種以上ある種の未公開プレースホルダが `revealed=True` になる(`GameEffect` 既定値の持ち越し) | 修正済み(`feature/fix-bugs-02-03`) |

@@ -115,6 +115,7 @@ APIリファレンスは `mkdocs.yml` の `mkdocstrings` プラグインが `doc
 | `.internal/plan/` | 現在の実行計画と優先順位 |
 | `.internal/progress/` | カテゴリ別の実装追跡（`ability.md`, `item.md`, `move.md`） |
 | `.internal/review/` | レビュー履歴 |
+| `.internal/bugs/` | 未修正・記録用のバグログ(1バグ1ファイル、索引は `README.md`) |
 | `.internal/wiki/` | 特性・技・アイテム別の外部wiki解説（スクレイピングキャッシュ） |
 | `.internal/tests/logs/` | `.loop` 系フローが保存するテスト実行ログ |
 
