@@ -138,8 +138,8 @@ def _mask_pokemon(battle: Battle, mon: Pokemon, is_active: bool) -> Pokemon:
     mon.set_nature("まじめ", hp_policy="keep_ratio")  # 無補正
     mon.set_evs([0] * 6, hp_policy="keep_ratio")
 
-    # テラスタイプをベースタイプに上書きして隠蔽する
-    if not mon.is_terastallized:
+    # テラスタイプをベースタイプに上書きして隠蔽する（open sheet 制では公開情報）
+    if not mon.is_terastallized and not battle.option.open_sheet:
         mon.tera_type = mon.base_types[0]
 
     # 特性の情報を隠蔽する

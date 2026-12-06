@@ -50,6 +50,7 @@ Battle(
     accuracy_fix_threshold: int | None = None,
     effect_chance_threshold: float | None = None,
     double_battle: bool = False,
+    open_sheet: bool = False,
 )
 ```
 
@@ -68,6 +69,8 @@ Battle(
   完全に決定論的なシナリオを作れる（シナリオ検証・回帰テスト向け）
 - `double_battle`: ダブルバトル向けのダメージ計算補正を有効にするか（既定 `False`。
   **対戦進行自体はシングルバトル専用**であることに変わりはない）
+- `open_sheet`: open sheet 制にするか（既定 `False`）。`True` なら選出段階から相手チーム全員の
+  特性・持ち物・技（全て）・テラスタイプが観測で見える（性格・努力値・選出は隠れたまま）
 
 ```python
 from jpoke import Battle, Player

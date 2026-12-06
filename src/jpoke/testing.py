@@ -68,7 +68,8 @@ def start_battle(team0: list[Pokemon],
                  damage_roll: DamageRollMode = "normal",
                  accuracy_fix_threshold: int | None = None,
                  effect_chance_threshold: float | None = None,
-                 double_battle: bool = False) -> Battle:
+                 double_battle: bool = False,
+                 open_sheet: bool = False) -> Battle:
     """バトルを初期化し、指定された状態でセットアップする。
 
     Args:
@@ -93,6 +94,7 @@ def start_battle(team0: list[Pokemon],
         effect_chance_threshold: この値未満の追加効果確率を0%にする（Noneなら無効）
         double_battle: ダブルバトル向けのダメージ計算補正
             （複数対象になり得る技のダメージ0.75倍・壁の軽減率2/3倍）を有効にするか（デフォルトFalse）
+        open_sheet: open sheet 制にするか（デフォルトFalse）。Trueなら相手の特性・持ち物・技・テラスタイプが観測で最初から見える
 
     Returns:
         Battle: セットアップ済みのBattleインスタンス
@@ -117,6 +119,7 @@ def start_battle(team0: list[Pokemon],
         accuracy_fix_threshold=accuracy_fix_threshold,
         effect_chance_threshold=effect_chance_threshold,
         double_battle=double_battle,
+        open_sheet=open_sheet,
     )
     battle.start()
 

@@ -81,6 +81,9 @@ class BattleOption:
         effect_chance_threshold: この値未満の追加効果確率を0%（発生しない）にする（Noneなら無効）
         double_battle: ダブルバトル向けのダメージ計算補正
             （複数対象になり得る技のダメージ0.75倍・壁の軽減率2/3倍）を有効にするか
+        open_sheet: open sheet 制にするか。Trueなら選出段階から相手チーム全員の
+            特性・持ち物・技（全て）・テラスタイプを観測で見えるようにする
+            （性格・努力値・選出は従来どおり隠す）
     """
     mega_evolution: bool = True
     terastal: bool = True
@@ -89,6 +92,7 @@ class BattleOption:
     accuracy_fix_threshold: int | None = None
     effect_chance_threshold: float | None = None
     double_battle: bool = False
+    open_sheet: bool = False
 
 
 class Battle:
@@ -137,7 +141,8 @@ class Battle:
                  damage_roll: DamageRollMode = "normal",
                  accuracy_fix_threshold: int | None = None,
                  effect_chance_threshold: float | None = None,
-                 double_battle: bool = False) -> None:
+                 double_battle: bool = False,
+                 open_sheet: bool = False) -> None:
         """Battleインスタンスを初期化する。
 
         Args:
@@ -156,6 +161,9 @@ class Battle:
             effect_chance_threshold: この値未満の追加効果確率を0%にする（Noneなら無効）
             double_battle: ダブルバトル向けのダメージ計算補正
                 （複数対象になり得る技のダメージ0.75倍・壁の軽減率2/3倍）を有効にするか（デフォルトFalse）
+            open_sheet: open sheet 制にするか（デフォルトFalse）。Trueなら選出段階から
+                相手チーム全員の特性・持ち物・技・テラスタイプが観測で見える
+                （性格・努力値・選出は隠れたまま）
         """
 
         self.players: tuple[Player, ...] = players
@@ -258,8 +266,13 @@ class Battle:
             accuracy_fix_threshold=accuracy_fix_threshold,
             effect_chance_threshold=effect_chance_threshold,
             double_battle=double_battle,
+            open_sheet=open_sheet,
         )
         self.test_option: TestOption = TestOption()
+
+        if open_sheet:
+            for state in self._player_states:
+                state.reveal_sheet()
 
     @staticmethod
     def _validate_players(players: tuple[Player, ...]) -> None:
