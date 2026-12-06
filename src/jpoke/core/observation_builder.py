@@ -4,9 +4,7 @@ if TYPE_CHECKING:
     from jpoke.core import Battle, Player
     from jpoke.model import Pokemon
 
-from copy import deepcopy
 
-from jpoke.core.event_logger import EventLogger
 from jpoke.model.ability import Ability
 from jpoke.model.item import Item
 
@@ -37,15 +35,10 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
         ProcessPoolExecutor 等のプロセス並列を使うこと。
         ThreadPoolExecutor 等で複数スレッドから同時に build() を呼び出すと、
         インデックス対応表が競合して壊れる可能性がある。
-        copy_logs=Falseの場合はさらに、deepcopy実行中に battle の
-        event_logger/command_log を一時的に空へ差し替える（完了後は
-        直ちに元へ復元する）。この間に別スレッドが同じ battle の
-        event_logger/command_log へ読み書きすると競合しうる。
 
     Note:
-        copy_logs=Falseは Battle.copy(copy_logs=False) と同じ「ログを
-        一時的に空へ差し替えてから deepcopy し、完了後直ちに復元する」
-        方式を再利用している。
+        複製は Battle._clone() が行い、複製元のログ・乱数を一時的に
+        差し替えることはしない（copy_logs=False でも複製元は読み取りのみ）。
     """
     assert not battle.from_observation, "観測から観測は作れない（from_observation の盤面では build を呼ばない）"
     opponent = battle.opponent(observer)
@@ -60,29 +53,22 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
         stub.username = opponent.username
         battle._opponent_stubs[seat] = stub
 
-    # Battle インスタンスをコピーして、相手プレイヤーの情報を隠蔽する
-    if copy_logs:
-        new = deepcopy(battle)
-    else:
-        saved_event_logger, saved_command_log = battle.event_logger, battle.command_log
-        battle.event_logger, battle.command_log = EventLogger(), []
-        try:
-            new = deepcopy(battle)
-        finally:
-            battle.event_logger, battle.command_log = saved_event_logger, saved_command_log
-    # ゲーム進行用の random は deepcopy のまま独立させる（本体と共有すると、方策が
+    # Battle インスタンスをコピーして、相手プレイヤーの情報を隠蔽する。
+    # ゲーム進行用の random は複製して独立させる（本体と共有すると、方策が
     # choose_command() 内で sim.random を直接触った場合に、本来は技実行後（ダメージ
     # ロール・命中判定・急所判定等）に消費されるはずの乱数列を行動選択時点で先取り
     # 消費できてしまい、「これから打つ技が急所に当たるか」を打つ前に知った上で行動を
     # 選べるチート的先読みが可能になる。そのため行動選択専用の decision_random だけを
-    # 本体と同一のオブジェクト参照に差し替える。
+    # 本体と同一のオブジェクト参照で共有する（share_decision_random=True。複製しても
+    # 直後に本体の参照へ差し替えるだけなので、複製自体を省く）。
     # 観測用コピーは choose_command()/choose_selection() に渡され、RandomPlayer 等は
     # sim.decision_random（＝battle.decision_random）を消費して選択する。これを
-    # deepcopyのまま独立させると、技を使わず交代のみが選ばれ続けるターンでは本体の
+    # 複製のまま独立させると、技を使わず交代のみが選ばれ続けるターンでは本体の
     # battle.decision_random が一切進まず、次のターンも同じ乱数状態から観測用コピーが
     # 作られて同じ選択を繰り返す無限ループに陥る
     # （交代コマンドのみ選ばれ続け技が二度と使われない不具合の原因だった）。
-    new.decision_random = battle.decision_random
+    # copy_logs=False のときは複製先に空のログを持たせる（複製元は変更しない）。
+    new = battle._clone(copy_logs=copy_logs, share_decision_random=True)
     new.observer_index = seat
     new._use_command_snapshot = True
     _mask(new, 1 - seat)

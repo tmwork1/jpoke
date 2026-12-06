@@ -313,12 +313,18 @@ class Battle:
     # マネージャー類は _deepcopy_keys() が自動検出するため、ここに列挙するのは
     # 「マネージャーでない可変オブジェクト」のみ。
     _EXTRA_DEEPCOPY_KEYS: tuple[str, ...] = (
-        "random",
-        "decision_random",
         "_player_states",
-        "event_logger",
         "option",
         "test_option",
+    )
+
+    # 汎用 deepcopy を使わず _clone() が個別に複製する属性。
+    # random/decision_random は Random の setstate による高速複製（省略も可）、
+    # event_logger/command_log は要素が frozen のため浅い複製（copy_logs=False なら空）。
+    _CLONE_KEYS: tuple[str, ...] = (
+        "random",
+        "decision_random",
+        "event_logger",
         "command_log",
     )
 
@@ -349,11 +355,67 @@ class Battle:
         Returns:
             Battle: コピーされたBattleインスタンス
         """
+        return self._clone(memo=memo)
+
+    @staticmethod
+    def _clone_random(old: Random) -> Random:
+        """乱数生成器を内部状態ごと高速に複製する。
+
+        汎用 deepcopy（__reduce_ex__ 経由）より約10倍速い。
+        gauss_next を含む全状態が getstate/setstate で引き継がれる。
+        """
+        new = type(old)()
+        new.setstate(old.getstate())
+        return new
+
+    def _clone(
+        self,
+        *,
+        memo: dict | None = None,
+        copy_logs: bool = True,
+        reseed: bool = False,
+        share_decision_random: bool = False,
+    ) -> Battle:
+        """Battleの複製の実体。__deepcopy__ / copy() / 観測の構築が共通で使う。
+
+        スレッド非安全な一時差し替えを使わず、複製元を一切変更せずに
+        ログ・乱数の扱いを切り替えるため、オプションは引数で渡す。
+
+        Args:
+            memo: deepcopy の memo（deepcopy 経由のときのみ）
+            copy_logs: Falseなら複製先のログを空の新規ログにする
+            reseed: Trueなら複製側の乱数生成器を派生シードで作り直す
+                （複製直後に捨てられる複製元の乱数の複製を省く）
+            share_decision_random: Trueなら decision_random を複製せず
+                複製元と同一オブジェクトを共有する（観測の構築用）
+        """
         cls = self.__class__
         new = cls.__new__(cls)
-        memo[id(self)] = new
+        if memo is not None:
+            memo[id(self)] = new
 
-        fast_copy(self, new, keys_to_deepcopy=self._deepcopy_keys())
+        fast_copy(self, new, keys_to_deepcopy=self._deepcopy_keys(),
+                  skip_keys=self._CLONE_KEYS)
+
+        if copy_logs:
+            # EventLog / RecordedCommand は frozen のため要素は共有し、リストだけ複製する
+            new.event_logger = deepcopy(self.event_logger)
+            new.command_log = list(self.command_log)
+        else:
+            new.event_logger = EventLogger()
+            new.command_log = []
+
+        if reseed:
+            self._reseed_count += 1
+            new.seed = hash((self.seed, self._reseed_count)) & 0xFFFFFFFF
+            new.random = Random(new.seed)
+            new.decision_random = Random((new.seed + 0x9E3779B9) & 0xFFFFFFFF)
+        else:
+            new.random = self._clone_random(self.random)
+            new.decision_random = (
+                self.decision_random if share_decision_random
+                else self._clone_random(self.decision_random)
+            )
 
         # player_states のキャッシュを複製後の PlayerState で再構築する
         new._player_states_map = dict(zip(new.players, new._player_states))
@@ -427,32 +489,13 @@ class Battle:
             検証までは相手の合法手が観測時点のスナップショットで返り、`step()` で盤面が
             進んだ後はライブ計算になる（`step()` のdocstring参照）。
 
-        Warning:
-            copy_logs=Falseの場合、deepcopy実行中に複製元のevent_logger/command_logを
-            一時的に空へ差し替える（完了後は直ちに元へ復元する）。この間に別スレッドが
-            同じ複製元Battleのevent_logger/command_logへ読み書きすると競合しうる。
-            build_observation()と同様、このコードベースはスレッドセーフを前提として
-            いない。並列化する場合はProcessPoolExecutor等のプロセス並列を使うこと。
+        Note:
+            複製元のログ・乱数を一時的に差し替えることはしない（複製元は読み取りのみ）。
+            event_logger/command_log は frozen な要素を共有する浅い複製で、
+            複製先への追記は複製元に影響しない。reseed=Trueでは複製元の乱数の複製を
+            省略する（複製直後に作り直されるため）。
         """
-        if copy_logs:
-            new = deepcopy(self)
-        else:
-            # 複製元のログを一時的に空へ差し替えてからdeepcopyすることで、
-            # 複製先には独立した空の新規ログを持たせつつ、対戦開始からの
-            # 全履歴コピーのコストを避ける。deepcopy完了後は直ちに複製元の
-            # ログを復元するため、複製元のログは変更されない。
-            saved_event_logger, saved_command_log = self.event_logger, self.command_log
-            self.event_logger, self.command_log = EventLogger(), []
-            try:
-                new = deepcopy(self)
-            finally:
-                self.event_logger, self.command_log = saved_event_logger, saved_command_log
-        if reseed:
-            self._reseed_count += 1
-            new.seed = hash((self.seed, self._reseed_count)) & 0xFFFFFFFF
-            new.random = Random(new.seed)
-            new.decision_random = Random((new.seed + 0x9E3779B9) & 0xFFFFFFFF)
-        return new
+        return self._clone(copy_logs=copy_logs, reseed=reseed)
 
     @contextmanager
     def phase_context(self, phase: BattlePhase):

@@ -267,6 +267,20 @@ class EventLogger:
         self.logs: list[EventLog] = []
         self._next_seq = 0
 
+    def __deepcopy__(self, memo: dict) -> "EventLogger":
+        """ログ履歴を浅く複製する。
+
+        EventLog は frozen dataclass で、記録後に変更されない（payload も
+        記録後に書き換えない前提）ため、要素は複製元と共有してよい。
+        リスト自体は新規に作るので、複製先への追記は複製元に影響しない。
+        ターン数に比例する全件 deepcopy を避けるための高速化。
+        """
+        new = self.__class__.__new__(self.__class__)
+        memo[id(self)] = new
+        new.__dict__.update(self.__dict__)
+        new.logs = list(self.logs)
+        return new
+
     def clear(self):
         """すべてのログをクリアする。"""
         self.logs.clear()
