@@ -212,9 +212,9 @@ def _trigger_emergency_switch(battle: Battle, mon: Pokemon):
     （とらわれ状態を考慮する）ではなく `has_available_bench`
     （生存している控えの有無のみを見る）で判定する。
     """
-    player = battle.get_player(mon)
-    if battle.query.has_available_bench(player):
-        battle.player_states[player].interrupt = Interrupt.EMERGENCY
+    seat = battle.index_of_mon(mon)
+    if battle.query.has_available_bench_at(seat):
+        battle.state(seat).interrupt = Interrupt.EMERGENCY
         _announce_ability_triggered(battle, mon=mon)
 
 def _apply_type_absorb(battle: Battle,
@@ -527,11 +527,11 @@ def アナライズ_boost_power(battle: Battle, ctx: AttackContext, value: int) 
         return HandlerReturn(value=value)
 
     # 条件分岐が複雑なのでコメントを追加する
-    attacker_player = battle.get_player(ctx.attacker)
-    is_second_actor = battle.query.is_second_actor(attacker_player)
+    attacker_seat = battle.index_of_mon(ctx.attacker)
+    is_second_actor = battle.query.is_second_actor_at(attacker_seat)
     if is_second_actor is None:
-        defender_player = battle.get_player(ctx.defender)
-        defender_state = battle.player_states[defender_player]
+        defender_seat = battle.index_of_mon(ctx.defender)
+        defender_state = battle.state(defender_seat)
         is_second_actor = (
             ctx.defender.last_move is not None
             or defender_state.has_switched
@@ -867,7 +867,7 @@ def おどりこ_copy_dance_move(battle: Battle, ctx: EventContext, value: Any) 
     if move is None or not move.has_flag("dance"):
         return HandlerReturn(value=value)
 
-    if not battle.player_states[battle.get_player(dancer)].last_move_succeeded:
+    if not battle.state(battle.index_of_mon(dancer)).last_move_succeeded:
         return HandlerReturn(value=value)
 
     from jpoke.model import Move
@@ -2401,8 +2401,8 @@ def そうだいしょう_announce_on_entry(battle: Battle, ctx: EventContext, v
     再計算しない（威力の補正率は発動時点で決まる）。
     """
     mon = ctx.source
-    player = battle.get_player(mon)
-    state = battle.player_states[player]
+    seat = battle.index_of_mon(mon)
+    state = battle.state(seat)
     fainted_count = min(state.total_fainted_count, 5)
     mon.ability.count = fainted_count
     if fainted_count:
@@ -3351,7 +3351,7 @@ def はりこみ_modify_atk(battle: Battle, ctx: AttackContext, value: int) -> H
     if ctx.defender is None:
         return HandlerReturn(value=value)
 
-    defender_state = battle.player_states[battle.get_player(ctx.defender)]
+    defender_state = battle.state(battle.index_of_mon(ctx.defender))
     if defender_state.has_switched and not defender_state.switched_in_by_faint:
         value = apply_fixed_modifier(value, 8192)
     return HandlerReturn(value=value)
@@ -4388,9 +4388,9 @@ def ミラーアーマー_reflect_stat_drop(battle: Battle, ctx: EventContext, v
         # だっしゅつパック: 自身のランクは実際には変化しないが、跳ね返した時点で発動する
         mon = ctx.target
         if mon.item.name == "だっしゅつパック":
-            player = battle.get_player(mon)
-            if battle.query.has_available_bench(player):
-                battle.player_states[player].interrupt = Interrupt.EJECTPACK_REQUESTED
+            seat = battle.index_of_mon(mon)
+            if battle.query.has_available_bench_at(seat):
+                battle.state(seat).interrupt = Interrupt.EJECTPACK_REQUESTED
     return HandlerReturn(value=value)
 
 
@@ -4440,11 +4440,11 @@ def メガソーラー_activate(battle: Battle, ctx: AttackContext, value: Any) 
         if original_name != "はれ":
             # 元天候のハンドラを解除してから「はれ」のハンドラを登録する
             if wm.fields[original_name].is_active:
-                for player in wm.fields[original_name].owners:
-                    wm.fields[original_name].unregister_handlers(battle.events, player)
+                for owner in wm.fields[original_name].owners:
+                    wm.fields[original_name].unregister_handlers(battle.events, owner)
             wm.fields["はれ"].count = 1
-            for player in wm.fields["はれ"].owners:
-                wm.fields["はれ"].register_handlers(battle.events, player)
+            for owner in wm.fields["はれ"].owners:
+                wm.fields["はれ"].register_handlers(battle.events, owner)
 
         wm.current_name = "はれ"
         mon.ability.saved_weather_version = wm.change_version
@@ -4480,12 +4480,12 @@ def メガソーラー_deactivate(battle: Battle, ctx: AttackContext, value: Any
         original_name = mon.ability.saved_weather_name
         if original_name != "はれ":
             # 「はれ」のハンドラを解除して元天候のハンドラを復元する
-            for player in wm.fields["はれ"].owners:
-                wm.fields["はれ"].unregister_handlers(battle.events, player)
+            for owner in wm.fields["はれ"].owners:
+                wm.fields["はれ"].unregister_handlers(battle.events, owner)
             wm.fields["はれ"].count = mon.ability.saved_weather_count
             if wm.fields[original_name].is_active:
-                for player in wm.fields[original_name].owners:
-                    wm.fields[original_name].register_handlers(battle.events, player)
+                for owner in wm.fields[original_name].owners:
+                    wm.fields[original_name].register_handlers(battle.events, owner)
         wm.current_name = original_name
 
     mon.ability.state = ""

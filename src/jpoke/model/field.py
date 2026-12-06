@@ -1,7 +1,4 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING
-if TYPE_CHECKING:
-    from jpoke.core import Player
 
 from jpoke.utils import fast_copy
 from jpoke.data.field import FIELDS
@@ -17,23 +14,23 @@ class Field(GameEffect):
 
     Attributes:
         data: フィールド効果のデータ
-        owners: フィールドの所有者（プレイヤー）リスト
+        owners: フィールドの所有者（席 index）のタプル
         count: フィールド効果の残りターン数
     """
 
     def __init__(self,
                  name: str,
-                 owners: tuple[Player, ...],
+                 owners: tuple[int, ...],
                  count: int = 0) -> None:
         """フィールド効果を初期化する。
 
         Args:
             name: フィールド名
-            owners: フィールドの所有者となるプレイヤーのタプル
+            owners: フィールドの所有者となる席 index のタプル
             count: 初期ターン数（0の場合は非アクティブ）
         """
         super().__init__(FIELDS[name])
-        self.owners: tuple[Player, ...] = owners
+        self.owners: tuple[int, ...] = owners
         self.count: int = count
         self.heal: int = 0  # ねがいごと用
         self.damage: int = 0  # みらいよち・はめつのねがい用

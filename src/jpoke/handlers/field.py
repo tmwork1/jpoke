@@ -26,25 +26,24 @@ class FieldHandler(Handler):
 
 def tick_weather(battle: Battle, ctx: EventContext, value: Any):
     # 1P側でのみカウントダウンを実行
-    if battle.get_player(ctx.source) is battle.players[0]:
+    if battle.index_of_mon(ctx.source) == 0:
         battle.weather_manager.tick_down_current()
     return HandlerReturn(value=value)
 
 def tick_terrain(battle: Battle, ctx: EventContext, value: Any):
     # 1P側でのみカウントダウンを実行
-    if battle.get_player(ctx.source) is battle.players[0]:
+    if battle.index_of_mon(ctx.source) == 0:
         battle.terrain_manager.tick_down_current()
     return HandlerReturn(value=value)
 
 def _tick_global_field(battle: Battle, ctx: EventContext, value: Any, name: GlobalFieldName) -> HandlerReturn:
     # 1P側でのみカウントダウンを実行
-    if battle.get_player(ctx.source) is battle.players[0]:
+    if battle.index_of_mon(ctx.source) == 0:
         battle.global_manager.tick_down(name)
     return HandlerReturn(value=value)
 
 def _tick_side_field(battle: Battle, ctx: EventContext, value: Any, name: SideFieldName) -> HandlerReturn:
-    player = battle.get_player(ctx.source)
-    side = battle.get_side(player)
+    side = battle.get_side(ctx.source)
     side.tick_down(name)
     return HandlerReturn(value=value)
 

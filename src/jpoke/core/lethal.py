@@ -221,7 +221,7 @@ def calc_lethal(battle: Battle,
         `resume_from` の元リストと連結すればよい。
     """
     # 攻撃側のインデックスを取得
-    attacker_index = battle._get_player_index(attacker)
+    attacker_index = battle.index_of_source(attacker)
 
     # deepcopy してバトル状態を壊さずに計算する
     battle = deepcopy(battle)

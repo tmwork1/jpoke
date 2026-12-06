@@ -683,7 +683,7 @@ def test_内側plyへ引き継がれたswitch_phaseでも合法手が空にな�
     battle.player_states[player2].team[0].moves[0].revealed = True  # 相手の技を公開し合法手が空にならないようにする
 
     # 内側ply相当のsim（sim.step()完了直後、両アクティブ生存）を用意する。
-    sim = battle.copy(reseed=True, copy_logs=False, omniscient=True)
+    sim = battle.copy(reseed=True, copy_logs=False)
     sim.step({player1: Command.MOVE_0, player2: Command.MOVE_0})
     assert sim.judge_winner() is None
     assert sim.get_active(player1).alive and sim.get_active(player2).alive
@@ -707,6 +707,8 @@ def test_内側plyへ引き継がれたswitch_phaseでも合法手が空にな�
 def test_探索中に割り込み交代が発生してもフォールバックで完了する():
     """ISSUE-1回帰: 探索対象の各分岐で瀕死交代が発生しても、フォールバック
     方策により choose_command() が例外にならず正常にコマンドを返すこと。
+    また、sim 内の相手の瀕死交代は観測内の代役が決めるため、本物の相手
+    （player2）の choose_command は探索中に呼ばれないこと。
     """
     player1 = MinimaxPlayer(username="SearchPlayer", max_plies=2)
     player1.team = [
@@ -714,7 +716,14 @@ def test_探索中に割り込み交代が発生してもフォールバック�
         Pokemon("リザードン", item_name="", move_names=["たいあたり"]),
     ]
 
-    player2 = Player(username="RandomPlayer")
+    class _SearchSpyPlayer(Player):
+        def choose_command(self, battle: Battle) -> Command:
+            if player1._searching:
+                calls_during_search.append(battle)
+            return super().choose_command(battle)
+
+    calls_during_search: list[Battle] = []
+    player2 = _SearchSpyPlayer(username="RandomPlayer")
     player2.team = [
         Pokemon("ゼニガメ", item_name="", move_names=["たいあたり"]),
         Pokemon("カメックス", item_name="", move_names=["たいあたり"]),
@@ -731,6 +740,7 @@ def test_探索中に割り込み交代が発生してもフォールバック�
     battle.step()  # 探索中の瀕死交代でも例外にならないことを確認する
 
     assert player1._searching is False
+    assert calls_during_search == []
 
 
 def test_有利な技を選択する():

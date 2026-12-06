@@ -388,8 +388,7 @@ class MoveExecutor:
             attacker.acted_since_switch_in = True
 
             # ユーザーがbattle.step()実行後に技の成否を確認できるようプレイヤー状態へ記録する
-            player = self.battle.get_player(attacker)
-            self.battle.player_states[player].last_move_succeeded = overall_success
+            self.battle.state(self.battle.index_of_mon(attacker)).last_move_succeeded = overall_success
 
             # 技を実際に使う終了時の副作用を適用する
             self._events.emit(Event.ON_END_MOVE, ctx)

@@ -148,6 +148,32 @@ class Player:
         commands = battle.available_commands(self)
         return commands[0]
 
+    def make_opponent_stub(self) -> Player:
+        """観測内で相手席に置く代役（= 自分が仮定する相手）を返す。
+
+        `Battle.build_observation` が観測を作るとき、本物の相手の代わりに
+        このメソッドが返す Player を相手席に置く。探索 sim 内で相手の割り込み交代
+        （瀕死交代・とんぼがえり等）が起きたとき、本物の相手の方策ではなく
+        この代役の `choose_command` が交代先を決める。
+
+        既定は素の `Player()`（合法手の先頭を選ぶ決定的な方策）。`username` は
+        エンジンが本物の相手の名前（公開情報）で上書きするので、設定しなくてよい。
+        `team` は空で、相手の情報（観測済みの技・持ち物・種族など）は
+        `battle.get_team(battle.opponent(self))` で対戦状態から読むこと。
+
+        上書きして相手モデルを差し込める（例: 評価値の低い手を選ぶ代役を返す）。
+        対戦をまたぐ記憶が欲しい場合は、上書きした実装で自分の属性を代役に渡せばよい。
+
+        Note:
+            `TreeSearchPlayer` を使わず独自に探索を書く場合、sim 内で自分自身の
+            割り込み交代が起きると自分の `choose_command` が再入される。
+            探索中であることを示す再入ガードを入れ、再入時は即決で返すこと。
+
+        Returns:
+            Player: 相手席に置く代役
+        """
+        return Player()
+
     def battle_against(
         self,
         *opponents: "Player",

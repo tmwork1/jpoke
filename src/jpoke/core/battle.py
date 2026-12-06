@@ -184,7 +184,20 @@ class Battle:
 
         self.copy_depth: int = 0
         self._reseed_count: int = 0
-        self.observer: Player | None = None
+        # 観測者の席 index（None は全知）。公開名 `observer` は互換プロパティ。
+        self.observer_index: int | None = None
+        # 観測由来の盤面（build_observation の結果とその copy の子孫）かどうか。
+        # copy() でも引き継がれる。
+        self.from_observation: bool = False
+        # 相手席の `available_commands` を観測時点のスナップショット
+        # （`last_available_commands`）で返すかどうか。観測の構築時に True にし、
+        # 盤面が進む `step()` が入力コマンドの検証を終えた時点で False に落とす
+        # （盤面が進んだ後のスナップショットは古く、ライブ計算が正しいため）。
+        # 視点（`observer_index`）とは独立で、copy() でも通常の属性として引き継がれる。
+        self._use_command_snapshot: bool = False
+        # 観測者の席 index -> 相手席に置く代役 Player のキャッシュ（実戦 Battle 上でのみ追加する）。
+        # fast_copy で dict は浅く複製され、値の Player は共有される。
+        self._opponent_stubs: dict[int, Player] = {}
 
         # 瀕死交代・緊急交代（ききかいひ・だっしゅつパック）など、そのターンの
         # Event.ON_TURN_END が既に発火した後に発生する交代処理の間だけTrueにする
@@ -196,7 +209,8 @@ class Battle:
 
         self.turn: int = -1
         self.phase: BattlePhase = ""
-        self.winner: Player | None = None
+        # 勝者の席 index（未決着は None）。公開名 `winner` は互換プロパティ。
+        self.winner_index: int | None = None
         self.last_used_move_name: MoveName | Literal[""] = ""
         self.round_used_turn: int | None = None  # りんしょう: 直近に使われたターン番号
         self.echoed_voice_power: int = 40  # エコーボイス: 現在の威力段階
@@ -233,7 +247,7 @@ class Battle:
         self.terrain_manager: TerrainManager = TerrainManager(self)
         self.global_manager: GlobalFieldManager = GlobalFieldManager(self)
         self.side_managers: list[SideFieldManager] = [
-            SideFieldManager(self, ply) for ply in self.players
+            SideFieldManager(self, i) for i in range(len(self.players))
         ]
 
         self.option: BattleOption = BattleOption(
@@ -252,7 +266,7 @@ class Battle:
         """`_player_states_map` を dict のキーとして構築する前に Player の妥当性を検証する。
 
         jpoke のエンジン全体は Player の同一性（identity）ベース比較を前提にしている
-        （`self.players.index(player)` 等が `__eq__` に依存する）。以下の2点を満たさない
+        （`players` 内の検索等が `__eq__` に依存する）。以下の2点を満たさない
         Player を渡すと、Battle 内部の dict がキーとして正しく機能しなくなるため、
         分かりやすいメッセージ付きの TypeError を早期に送出する。
 
@@ -390,8 +404,7 @@ class Battle:
 
     def copy(self,
              reseed: bool = False,
-             copy_logs: bool = True,
-             omniscient: bool = False) -> Battle:
+             copy_logs: bool = True) -> Battle:
         """Battleの複製を作成する。
 
         Args:
@@ -407,15 +420,12 @@ class Battle:
                 増えるため、木探索の内部シミュレーションのようにログを
                 参照しない用途で使うとコピー負荷を削減できる。既定は
                 Trueで、従来通り履歴を引き継いだ複製を作る。
-            omniscient: Trueの場合、複製先の `observer` を `None` にする。
-                `choose_command()` が受け取る `battle` は情報隠蔽済みの観測
-                （`observer` が自分自身に設定されたコピー）であることがあり、
-                これをそのまま `copy()` すると複製先にも `observer` が引き継がれ、
-                以降の `available_commands()` 等が相手の合法手をライブ計算せず
-                スナップショット（`last_available_commands`）を返し続けてしまう。
-                木探索の内部シミュレーションは全知（相手の合法手もライブ計算）を
-                前提とするため、既定はFalseで呼び出し元が明示したときだけ
-                `observer` を外す。
+
+        Note:
+            観測（`build_observation()` の結果）を複製した場合、視点（`observer_index`）と
+            スナップショット利用フラグも引き継がれる。そのため複製先の最初の `step()` の
+            検証までは相手の合法手が観測時点のスナップショットで返り、`step()` で盤面が
+            進んだ後はライブ計算になる（`step()` のdocstring参照）。
 
         Warning:
             copy_logs=Falseの場合、deepcopy実行中に複製元のevent_logger/command_logを
@@ -442,8 +452,6 @@ class Battle:
             new.seed = hash((self.seed, self._reseed_count)) & 0xFFFFFFFF
             new.random = Random(new.seed)
             new.decision_random = Random((new.seed + 0x9E3779B9) & 0xFFFFFFFF)
-        if omniscient:
-            new.observer = None
         return new
 
     @contextmanager
@@ -502,7 +510,7 @@ class Battle:
             ThreadPoolExecutor 等で複数スレッドから同時に build_observation()
             を呼び出すと、内部状態が競合して壊れる可能性がある。
         """
-        if self.is_observation():
+        if self.from_observation:
             return self.copy(copy_logs=copy_logs)
         return observation_builder.build(self, observer, copy_logs=copy_logs)
 
@@ -580,7 +588,7 @@ class Battle:
         Returns:
             list[Pokemon]: 各プレイヤーの場のポケモン
         """
-        return [state.active for state in self.player_states.values() if state.active is not None]
+        return [state.active for state in self._player_states if state.active is not None]
 
     def get_active(self, player: Player) -> Pokemon | None:
         """指定したプレイヤーの現在場に出ているポケモンを取得。
@@ -592,9 +600,7 @@ class Battle:
             Pokemon | None: 指定したプレイヤーの場のポケモン。
                 交代中などで場が空いている場合は None
         """
-        if player in self.player_states:
-            return self.player_states[player].active
-        raise ValueError(f"Player {player} not found in battle.")
+        return self.state(self.index_of(player)).active
 
     def get_team(self, player: Player) -> list[Pokemon]:
         """指定したプレイヤーの対戦中のチームを取得。
@@ -608,9 +614,7 @@ class Battle:
         Returns:
             list[Pokemon]: 対戦中のポケモンのリスト（選出漏れの控えも含む）
         """
-        if player in self.player_states:
-            return self.player_states[player].team
-        raise ValueError(f"Player {player} not found in battle.")
+        return self.state(self.index_of(player)).team
 
     def is_active(self, mon: Pokemon) -> bool:
         """指定したポケモンが現在場に出ているか確認。"""
@@ -664,7 +668,7 @@ class Battle:
         Returns:
             SideFieldManager: 対応するサイドフィールドマネージャー
         """
-        index = self._get_player_index(source)
+        index = self.index_of_source(source)
         return self.side_managers[index]
 
     def active_side_fields(self, source: Player | Pokemon) -> list[Field]:
@@ -699,25 +703,73 @@ class Battle:
         Raises:
             Exception: ポケモンが見つからない場合
         """
-        index = self._get_player_index(mon)
+        index = self.index_of_mon(mon)
         return self.players[index]
 
-    def _get_player_index(self, source: Player | Pokemon) -> int:
-        """プレイヤーまたはポケモンからプレイヤーインデックスを取得。
+    def index_of(self, player: Player) -> int:
+        """Player の席 index (0 or 1) を取得する（内部用）。
 
-        Args:
-            source: Player または Pokemon インスタンス
+        `self.players` から同一性（`is`）で検索する。
 
-        Returns:
-            プレイヤーインデックス (0 or 1)
+        Raises:
+            ValueError: player がこの Battle の席に存在しない場合
         """
+        for i, ply in enumerate(self.players):
+            if ply is player:
+                return i
+        raise ValueError(f"Player {player} not found in battle.")
+
+    def index_of_mon(self, mon: Pokemon) -> int:
+        """ポケモンが所属する席 index (0 or 1) を取得する（内部用）。
+
+        Raises:
+            ValueError: ポケモンがどちらのチームにもいない場合
+        """
+        for i, state in enumerate(self._player_states):
+            if mon in state.team:
+                return i
+        raise ValueError(f"Source {mon} not found in battle.")
+
+    def index_of_source(self, source: Player | Pokemon) -> int:
+        """Player またはポケモンから席 index (0 or 1) を取得する（内部用）。"""
         if isinstance(source, Player):
-            return self.players.index(source)
-        else:
-            for player, state in self.player_states.items():
-                if source in state.team:
-                    return self.players.index(player)
-        raise ValueError(f"Source {source} not found in battle.")
+            return self.index_of(source)
+        return self.index_of_mon(source)
+
+    def state(self, index: int) -> PlayerState:
+        """席 index から PlayerState を取得する（内部用）。"""
+        return self._player_states[index]
+
+    @property
+    def states(self) -> list[PlayerState]:
+        """席 index 順の PlayerState のリストを返す（内部用）。
+
+        `player_states.values()` と同じ順序・同じ要素だが、Player をキーにした
+        互換ビューを経由しない。
+        """
+        return self._player_states
+
+    @property
+    def winner(self) -> Player | None:
+        """勝者の Player（未決着は None）。内部では `winner_index` で保持する。"""
+        if self.winner_index is None:
+            return None
+        return self.players[self.winner_index]
+
+    @winner.setter
+    def winner(self, player: Player | None) -> None:
+        self.winner_index = None if player is None else self.index_of(player)
+
+    @property
+    def observer(self) -> Player | None:
+        """観測者の Player（全知は None）。内部では `observer_index` で保持する。"""
+        if self.observer_index is None:
+            return None
+        return self.players[self.observer_index]
+
+    @observer.setter
+    def observer(self, player: Player | None) -> None:
+        self.observer_index = None if player is None else self.index_of(player)
 
     def opponent(self, player: Player) -> Player:
         """相手のプレイヤーを取得する。
@@ -728,7 +780,7 @@ class Battle:
         Returns:
             Player: 対戦相手のプレイヤー
         """
-        return self.players[1 - self.players.index(player)]
+        return self.players[1 - self.index_of(player)]
 
     def foe(self, active: Pokemon) -> Pokemon:
         """相手の場のポケモンを取得する。
@@ -757,14 +809,27 @@ class Battle:
             list[Command]: 使用可能なコマンドのリスト
         """
         # 相手の観測状態でコマンドを取得する場合は、最後に利用可能だったコマンドを返す
-        if self.observer == self.opponent(player):
-            return self.player_states[player].last_available_commands
+        index = self.index_of(player)
+        if self._use_command_snapshot and self.observer_index == 1 - index:
+            return self.state(index).last_available_commands
 
         match self.phase:
             case "action":
-                return self.command_manager.available_action_commands(player)
+                return self.command_manager.available_action_commands_at(index)
             case "switch":
-                return self.command_manager.available_switch_commands(player)
+                commands = self.command_manager.available_switch_commands_at(index)
+                if commands or not self.from_observation:
+                    return commands
+                # 観測由来の盤面では相手の選出が公開済みの控えのみにマスクされるため、
+                # 割り込み交代が発火したのに候補が空になることがある。
+                # state.team から生存している非アクティブ個体で補完する
+                # （選出外の個体を含みうるが、観測由来の盤面は探索用の使い捨て）。
+                state = self.state(index)
+                return [
+                    Command.get_switch_command(i)
+                    for i, mon in enumerate(state.team)
+                    if mon is not state.active and mon.alive
+                ]
 
         raise InvalidPhaseError(f"Invalid phase: {self.phase}")
 
@@ -1006,8 +1071,8 @@ class Battle:
             battle_option=asdict(self.option),
             teams=(self._team_snapshot[0], self._team_snapshot[1]),
             selections=(
-                self.player_states[self.players[0]].selected_indexes,
-                self.player_states[self.players[1]].selected_indexes,
+                self.state(0).selected_indexes,
+                self.state(1).selected_indexes,
             ),
             commands=list(self.command_log),
         )
@@ -1024,6 +1089,10 @@ class Battle:
 
         Args:
             commands: 各プレイヤーのコマンド辞書。Noneの場合はプレイヤーの方策関数に従う。
+
+        Note:
+            観測由来の盤面では、コマンドの検証が終わった時点（ターン処理の前）で
+            相手の合法手のスナップショット利用を止め、以降はライブ計算に切り替える。
         """
         if self.is_new_turn() and commands is None:
             # is_new_turn()だけで判定すると、行動コマンド選択時の木探索でresolve_action_commands()が再帰的に呼ばれてしまうため、command is Noneのガードが必要。
@@ -1031,13 +1100,17 @@ class Battle:
         else:
             if commands is None:
                 raise InvalidCommandError("No commands provided for step().")
-            for player in self.players:
+            for index, player in enumerate(self.players):
                 command = commands.get(player)
-                if not self.command_manager.validate_command(player, command):
+                if not self.command_manager.validate_command_at(index, command):
                     raise InvalidCommandError(f"Invalid command type for {player.username}: {command}.")
 
         if not commands:
             raise InvalidCommandError("No commands provided for step().")
+
+        # 入力コマンドの検証が済み、これから盤面が進むので、観測時点のスナップショットは
+        # 以降の相手の合法手として使えない。ここでライブ計算へ切り替える。
+        self._use_command_snapshot = False
 
         # リプレイ再現用に行動コマンドを記録する。外部から commands を直接渡す経路と
         # resolve_command() に解決させる経路の両方をここで一元的に捕捉する。
@@ -1046,7 +1119,7 @@ class Battle:
         for player, command in commands.items():
             self.command_log.append(RecordedCommand(
                 turn=record_turn,
-                player_index=self.players.index(player),
+                player_index=self.index_of(player),
                 phase="action",
                 command=command,
             ))
@@ -1115,7 +1188,7 @@ class Battle:
         Returns:
             技オブジェクト
         """
-        return self.command_manager.resolve_move_from_command(player, command)
+        return self.command_manager.resolve_move_at(self.index_of(player), command)
 
     def create_order(self,
                       player: Player,
@@ -1592,7 +1665,7 @@ class Battle:
         Returns:
             いずれかのプレイヤーに割り込みフラグがある場合True
         """
-        return any(state.has_interrupt() for state in self.player_states.values())
+        return any(state.has_interrupt() for state in self._player_states)
 
     def is_new_turn(self) -> bool:
         """新しいターンの開始かどうかを判定する。
@@ -1610,7 +1683,7 @@ class Battle:
             new: 場に出す新しいポケモン
             emit: ON_SWITCH_INイベントを発火する場合True
         """
-        self.switch_manager.run_switch(player, new, emit)
+        self.switch_manager.run_switch_at(self.index_of(player), new, emit)
 
     def end_turn(self) -> None:
         """ターン終了処理（ON_TURN_ENDイベント）のみを発火する（シナリオ構築・検証用）。
@@ -1637,7 +1710,7 @@ class Battle:
             idx = source
             pokemon = None
         else:
-            idx = self._get_player_index(source)
+            idx = self.index_of_source(source)
             pokemon = source.name if isinstance(source, Pokemon) else None
         self.event_logger.add(self.turn, idx, log, payload, pokemon)
 
@@ -1875,8 +1948,8 @@ class Battle:
 
         observer が設定されていない場合は先頭のポケモン（`actives[0]`）を返す。
         """
-        if self.observer:
-            return self.get_active(self.observer)
+        if self.observer_index is not None:
+            return self.state(self.observer_index).active
         return self.actives[0] if self.actives else None
 
     @property
@@ -1885,16 +1958,15 @@ class Battle:
 
         observer が設定されていない場合は2番目のポケモン（`actives[1]`）を返す。
         """
-        if self.observer:
-            rival = self.opponent(self.observer)
-            return self.get_active(rival)
+        if self.observer_index is not None:
+            return self.state(1 - self.observer_index).active
         return self.actives[1] if len(self.actives) > 1 else None
 
     @property
     def side_conditions(self) -> dict:
         """poke-env 互換: observer 側のサイドフィールド状態（`side_managers[i].fields` のエイリアス）。"""
-        if self.observer:
-            idx = self.players.index(self.observer)
+        if self.observer_index is not None:
+            idx = self.observer_index
             return self.side_managers[idx].fields
         return {}
 
@@ -1904,8 +1976,8 @@ class Battle:
 
         poke-env は `Dict[str, Pokemon]` を返すが、jpoke は list のまま返す（ユーザー判断）。
         """
-        if self.observer:
-            return self.player_states[self.observer].team
+        if self.observer_index is not None:
+            return self.state(self.observer_index).team
         return []
 
     @property
@@ -1917,16 +1989,17 @@ class Battle:
         重複を避けるため含めない。技コマンドが1つもない場合（わるあがきのみ）は
         わるあがきを1件返す。
         """
-        if self.observer is None:
+        if self.observer_index is None:
             return []
-        commands = self.available_commands(self.observer)
+        observer = self.players[self.observer_index]
+        commands = self.available_commands(observer)
         moves = [
-            self.command_to_move(self.observer, cmd)
+            self.command_to_move(observer, cmd)
             for cmd in commands
             if cmd.is_regular_move
         ]
         if not moves and Command.STRUGGLE in commands:
-            moves = [self.command_to_move(self.observer, Command.STRUGGLE)]
+            moves = [self.command_to_move(observer, Command.STRUGGLE)]
         return moves
 
     @property
@@ -1935,8 +2008,8 @@ class Battle:
 
         `available_commands` の交代コマンド（SWITCH_i）からチームの該当ポケモンを抽出する。
         """
-        if self.observer is None:
+        if self.observer_index is None:
             return []
-        commands = self.available_commands(self.observer)
-        team = self.player_states[self.observer].team
+        commands = self.available_commands(self.players[self.observer_index])
+        team = self.state(self.observer_index).team
         return [team[cmd.index] for cmd in commands if cmd.is_switch]

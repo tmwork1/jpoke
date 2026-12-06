@@ -33,10 +33,17 @@ class CommandManager:
         self.battle = battle
 
     def available_switch_commands(self, player: Player, force: bool = False) -> list[Command]:
+        """交代可能なコマンドのリストを取得する（公開版。席 index 版へ委譲）。
+
+        詳細は `available_switch_commands_at` を参照。
+        """
+        return self.available_switch_commands_at(self.battle.index_of(player), force)
+
+    def available_switch_commands_at(self, index: int, force: bool = False) -> list[Command]:
         """交代可能なコマンドのリストを取得する。
 
         Args:
-            player: 対象プレイヤー
+            index: 対象の席 index
             force: True の場合、とらわれ状態チェックを無視する。
                 ほえる・ふきとばし・ともえなげ・ドラゴンテール等、相手を強制的に
                 交代させる技から呼び出す際に使う（にげられない・バインド・
@@ -59,7 +66,7 @@ class CommandManager:
             の通り、ダメージを受けた技自身がにげられない等を同時に付与した場合でも
             交代先を選べなければならない。
         """
-        state = self.battle.player_states[player]
+        state = self.battle.state(index)
         # PIVOT（バトンタッチ等）・だっしゅつパック・だっしゅつボタン・瀕死交代・
         # ききかいひ/にげごしの緊急交代発動中や強制交代技（force=True）は
         # とらわれ状態に関わらず交代可能
@@ -71,7 +78,7 @@ class CommandManager:
             and state.interrupt != Interrupt.EMERGENCY
             and not state.interrupt.name.startswith("EJECTPACK")
         ):
-            if not self.battle.query.can_switch(player):
+            if not self.battle.query.can_switch_at(index):
                 return []
         bench = state.bench
         bench_alive = any(mon.alive for mon in bench)
@@ -84,8 +91,12 @@ class CommandManager:
         ]
 
     def available_action_commands(self, player: Player) -> list[Command]:
-        """行動時に使用可能なコマンドを取得する。"""
-        state = self.battle.player_states[player]
+        """行動時に使用可能なコマンドを取得する（公開版。席 index 版へ委譲）。"""
+        return self.available_action_commands_at(self.battle.index_of(player))
+
+    def available_action_commands_at(self, index: int) -> list[Command]:
+        """席 index 版の `available_action_commands`（内部用）。"""
+        state = self.battle.state(index)
         active = state.active
         move_indexes = [
             i for i, move in enumerate(active.moves)
@@ -107,7 +118,7 @@ class CommandManager:
             commands += [Command.get_terastal_command(i) for i in move_indexes]
 
         # 交代コマンドを追加
-        commands += self.available_switch_commands(player)
+        commands += self.available_switch_commands_at(index)
 
         # コマンド修正
         ctx = EventContext(source=active)
@@ -135,7 +146,11 @@ class CommandManager:
         Returns:
             Move: コマンドに対応する技。わるあがきや強制行動も含む
         """
-        attacker = self.battle.get_active(player)
+        return self.resolve_move_at(self.battle.index_of(player), command)
+
+    def resolve_move_at(self, index: int, command: Command) -> Move:
+        """席 index 版の `resolve_move_from_command`（内部用）。"""
+        attacker = self.battle.state(index).active
         assert attacker is not None
         if command == Command.STRUGGLE:
             return Move("わるあがき")
@@ -165,45 +180,68 @@ class CommandManager:
         Returns:
             各プレイヤーのコマンド辞書
         """
+        indexes = None if player is None else [self.battle.index_of(player)]
+        commands = self.resolve_command_at(phase, indexes)
+        return {self.battle.players[i]: cmd for i, cmd in commands.items()}
+
+    def resolve_command_at(
+        self,
+        phase: BattlePhase,
+        indexes: list[int] | None = None,
+    ) -> dict[int, Command]:
+        """席 index 版の `resolve_command`（内部用）。
+
+        Args:
+            phase: コマンド選択を行うフェーズ
+            indexes: 対象の席 index のリスト。Noneの場合は全席を対象にする。
+
+        Returns:
+            席 index をキーとするコマンド辞書
+        """
         battle = self.battle
-        players = [player] if player else battle.players
+        seats = list(range(len(battle.players))) if indexes is None else indexes
 
         with battle.phase_context(phase):
             # 方策関数を呼び出す前準備
-            for ply in players:
-                state = battle.player_states[ply]
+            for i in seats:
+                state = battle.state(i)
                 # 利用できるコマンドを記録
-                state.last_available_commands = battle.available_commands(ply)
+                state.last_available_commands = battle.available_commands(battle.players[i])
                 # 木探索を行う際に補完すべきコマンドタイプを指定
                 state.required_command_type = "any" if battle.phase == "action" else "switch"
 
             # コマンドを選択
-            commands: dict[Player, Command] = {}
-            for ply in players:
+            commands: dict[int, Command] = {}
+            for i in seats:
+                ply = battle.players[i]
                 sim = battle.build_observation(ply)
-                commands[ply] = ply.choose_command(sim)
+                commands[i] = ply.choose_command(sim)
                 if phase == "switch":
                     # "action" は Battle.step() 側で既に記録済みのため、ここでは
                     # 瀕死交代・だっしゅつパック等の割り込み交代のみを記録する。
                     battle.command_log.append(RecordedCommand(
                         turn=battle.turn,
-                        player_index=battle.players.index(ply),
+                        player_index=i,
                         phase="switch",
-                        command=commands[ply],
+                        command=commands[i],
                     ))
         return commands
 
     def validate_command(self, player: Player, command: Command | None) -> bool:
+        """コマンドがコンテキストに合致しているか検証する（公開版。席 index 版へ委譲）。"""
+        return self.validate_command_at(self.battle.index_of(player), command)
+
+    def validate_command_at(self, index: int, command: Command | None) -> bool:
         """コマンドがコンテキストに合致しているか検証する。
 
         Args:
-            player: コマンドを出したプレイヤー
+            index: コマンドを出した席 index
             command: 実行するコマンド
 
         Returns:
             bool: コマンドの型が状態に適合する場合は True、そうでない場合は False
         """
-        state = self.battle.player_states[player]
+        state = self.battle.state(index)
         required_type = state.required_command_type
         return (
             command is None

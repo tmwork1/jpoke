@@ -31,7 +31,7 @@ class MinimaxPlayer(TreeSearchPlayer):
             if self._node_limit_reached():
                 break
 
-            sim = battle.copy(reseed=True, copy_logs=False, omniscient=True)
+            sim = battle.copy(reseed=True, copy_logs=False)
 
             # 探索専用の決定論化オプション（例: 命中固定・平均ダメージ）を
             # sim にだけ設定する。実盤面（battle）には影響しない。

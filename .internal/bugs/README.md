@@ -19,3 +19,4 @@ jpoke 本体の不具合のうち、即時修正せずに記録しておくも�
 | 1 | [bug01_depth2_faint_switch_indexerror.md](bug01_depth2_faint_switch_indexerror.md) | 深さ2探索で瀕死交代割り込み時に `IndexError`(`_best_command` 内側plyが復元フォールバックを欠く) | 修正済み(`a20b0482e`) |
 | 2 | [bug02_estimate_hook_move_reservation_switch_leak.md](bug02_estimate_hook_move_reservation_switch_leak.md) | `estimate_opponent_team` 使用時、相手が「move予約」状態でも交代コマンドが候補に漏れ `InvalidCommandError`(`_resolve_estimated_commands` が `required_command_type == "move"` を未考慮) | 修正済み(`feature/fix-bugs-02-03`) |
 | 3 | [bug03_masked_ability_item_placeholder_revealed_true.md](bug03_masked_ability_item_placeholder_revealed_true.md) | マスキング後、特性/持ち物候補が2種以上ある種の未公開プレースホルダが `revealed=True` になる(`GameEffect` 既定値の持ち越し) | 修正済み(`feature/fix-bugs-02-03`) |
+| 4 | [bug04_opponent_nested_search_in_sim_faint_switch.md](bug04_opponent_nested_search_in_sim_faint_switch.md) | 探索sim内で相手の瀕死交代が相手のフル探索を入れ子起動(`_searching` が探索主体のみ)。depth1リーグでCPU約21%を消費 | 修正済み(`feature/bug04-opponent-stub`) |

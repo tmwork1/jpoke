@@ -43,6 +43,12 @@ class TreeSearchPlayer(Player):
     - `filter_commands(battle, player, commands)`: 探索候補にする合法手を絞り込むフック。
       既定は絞り込みを行わない（恒等関数）。詳細はメソッドの docstring を参照。
 
+    探索 sim 内で相手に割り込み交代（瀕死交代・とんぼがえり等）が発生したとき、
+    交代先を決めるのは本物の相手の方策ではなく、観測内で相手席に置かれた代役
+    （`make_opponent_stub` が返す Player。既定は合法手の先頭を選ぶ素の `Player`）である。
+    本物の相手の `choose_command` は探索中に呼ばれず、相手の内部状態や入力待ちにも影響しない。
+    `make_opponent_stub` を上書きすると、自分が仮定する相手モデルを差し込める。
+
     相手の情報が未公開の局面では、相手の合法手が空リストになり探索できない。
     この場合、既定では探索を行わず即座に `fallback` に委譲する。
     `estimate_opponent_team` / `estimate_opponent_selection` をオーバーライドすると、
@@ -90,7 +96,7 @@ class TreeSearchPlayer(Player):
         デフォルトでは合法手からランダムに1つ選ぶ。
         `battle.decision_random`（行動選択専用の乱数系列）を使うため、`Battle(seed=...)` で固定した対戦全体の再現性を壊さない。
         """
-        commands = self._available_commands_with_recovery(battle, self)
+        commands = battle.available_commands(self)
         return battle.decision_random.choice(commands)
 
     def estimate_opponent(self, battle: Battle) -> None:
@@ -188,7 +194,7 @@ class TreeSearchPlayer(Player):
         静かに縮退してしまい、利用者が絞り込みミスに気づけなくなるのを防ぐため）。
 
         `fallback()` が割り込み交代の再入時に使う合法手取得
-        （`_available_commands_with_recovery`）にはこのフックは適用されない
+        （`battle.available_commands`）にはこのフックは適用されない
         （候補ゼロで例外になるリスクを避けるため）。
 
         Args:
@@ -240,17 +246,17 @@ class TreeSearchPlayer(Player):
             #
             # 一方、継承した `battle.phase` は "action" とは限らない。瀕死交代の
             # 解決は `resolve_command("switch", ...)` が `phase_context("switch")`
-            # の内側で `build_observation()` を呼ぶため、そこで作られる観測コピー
-            # には phase="switch" が凍結される。`phase_context` の `finally` は
-            # 元の battle 側しか復元しないので、この凍結値は以降 `sim.copy()` →
-            # `sim.step()` を何段重ねても引き継がれ続ける。結果、両者のアクティブ
-            # が生存しているのに `available_switch_commands` が呼ばれ、双方の控えが
-            # 全滅した局面では両者とも空リストになり IndexError になっていた。
+            # の内側で `build_observation()` を呼ぶ。観測由来の盤面（探索 sim を含む）
+            # では `build_observation()` が素の `copy()` を返すが、そのコピーも
+            # phase="switch" を持つ。`phase_context` の `finally` は元の battle 側
+            # しか復元しないので、この凍結値は以降 `sim.copy()` → `sim.step()` を
+            # 何段重ねても引き継がれ続ける。結果、両者のアクティブが生存しているのに
+            # `available_switch_commands` が呼ばれ、双方の控えが全滅した局面では
+            # 両者とも空リストになり IndexError になっていた。
             #
             # そのため継承した phase には依存せず、`phase_context("action")` で
-            # 明示的に action フェーズを宣言してから合法手を取得する（action に
-            # 固定するため switch 復元用の `_available_commands_with_recovery`
-            # は経由しない）。
+            # 明示的に action フェーズを宣言してから合法手を取得する
+            # （action に固定するため、switch フェーズの候補補完は働かない）。
             with battle.phase_context("action"):
                 my_commands = battle.available_commands(self)
                 opp_commands = battle.available_commands(opponent)
@@ -346,7 +352,7 @@ class TreeSearchPlayer(Player):
         空リストのまま返し、呼び出し元でフォールバック判定に使わせる。
         """
         opponent = battle.opponent(self)
-        my_commands = self._available_commands_with_recovery(battle, self)
+        my_commands = battle.available_commands(self)
         # last_available_commands の実体そのものを拡張しないよう必ずコピーする。
         opponent_commands = list(battle.available_commands(opponent))
         if self._has_estimate_opponent():
@@ -361,43 +367,6 @@ class TreeSearchPlayer(Player):
         # opponent_commands 自体を返すのみで、元のスナップショットには触れない）。
         opponent_commands = self._apply_filter_commands(battle, opponent, opponent_commands)
         return my_commands, opponent_commands
-
-    def _available_commands_with_recovery(self, battle: Battle, player: Player) -> list[Command]:
-        """`battle.available_commands(player)` を呼び、switch フェーズで
-        結果が空になった場合のみ `state.team`（選出制限を無視したチーム全体）
-        から交代先候補を復元するフォールバック付きの合法手取得。
-
-        背景: 木探索の内部シミュレーション（`sim.step()`）中に、相手プレイヤー
-        自身がとんぼがえり・ききかいひ・だっしゅつパックなどの割り込み交代を要求されることがある。
-        この時 `battle` は「探索している側（player の相手）の視点で情報隠蔽
-        された観測」の子孫であることがあり、`observation_builder._mask()` が
-        `state.selected_indexes` を「相手から見て公開済みの控えのみ」に
-        絞り込んでいる（`state.bench`/`state.selection` はこの値を使う）。
-        PIVOT/EMERGENCY等の割り込みは本来「有効な交代先が実在する」ことが
-        前提で発火するため、この局面で `available_commands()` が空を
-        返すのは情報隠蔽による見かけ上の欠落であり、実際に交代先が
-        存在しないわけではない（fuzz seed=4698 で発見: `_best_command()` が
-        `my_commands[0]` で `IndexError` になっていた）。
-
-        ここでは `state.team` から生存している非アクティブの個体を交代先
-        候補として復元する。実際には選出されていない個体を誤って含める
-        可能性があるが、この経路は探索専用の使い捨てシミュレーション内でしか
-        使われず、実対戦の状態には一切影響しない（`TreeSearchPlayer` の
-        トップレベル `choose_command()` は常に「観測している側自身」の
-        `state` を渡されるため、自分自身のデータが隠蔽されることはなく、
-        この復元が必要になるのは相手プレイヤーの `choose_command()` が
-        探索内から再帰的に呼ばれた場合に限られる）。
-        """
-        commands = battle.available_commands(player)
-        if commands or battle.phase != "switch":
-            return commands
-        state = battle.player_states[player]
-        active = state.active
-        return [
-            Command.get_switch_command(i)
-            for i, mon in enumerate(state.team)
-            if mon is not active and mon.alive
-        ]
 
     def _evaluate_node(self, sim: Battle, plies: int) -> float:
         """探索木の葉ノード（盤面）を評価する。"""

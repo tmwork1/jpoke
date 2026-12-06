@@ -56,16 +56,31 @@ class SwitchManager:
                    player: Player,
                    new: Pokemon,
                    process_events_after_switch: bool = True):
-        """ポケモンを交代。
-
-        退場処理、入場処理、イベント発火を行う。
+        """ポケモンを交代（公開版。席 index 版へ委譲）。
 
         Args:
             player: 交代を行うプレイヤー
             new: 場に出す新しいポケモン
-            process_switch_in_events: ON_SWITCH_INイベントを発火する場合True
+            process_events_after_switch: ON_SWITCH_INイベントを発火する場合True
         """
-        state = self.battle.player_states[player]
+        self.run_switch_at(
+            self.battle.index_of(player), new, process_events_after_switch
+        )
+
+    def run_switch_at(self,
+                      index: int,
+                      new: Pokemon,
+                      process_events_after_switch: bool = True):
+        """ポケモンを交代（席 index 版）。
+
+        退場処理、入場処理、イベント発火を行う。
+
+        Args:
+            index: 交代を行う席 index
+            new: 場に出す新しいポケモン
+            process_events_after_switch: ON_SWITCH_INイベントを発火する場合True
+        """
+        state = self.battle.state(index)
 
         # 瀕死交代（死に出し）かどうかを、割り込みフラグを破棄する前に記録する
         # （はりこみ: 死に出しで出てきた相手には発動しないため）
@@ -188,14 +203,14 @@ class SwitchManager:
             settled = True
             if any(
                 state.interrupt == Interrupt.EJECTPACK_REQUESTED
-                for state in self.battle.player_states.values()
+                for state in self.battle.states
             ):
                 self.override_ejectpack_interrupt(ejectpack_flag)
                 self.run_interrupt_switch(ejectpack_flag)
                 settled = False
             if any(
                 state.interrupt == Interrupt.EMERGENCY
-                for state in self.battle.player_states.values()
+                for state in self.battle.states
             ):
                 self.run_interrupt_switch(Interrupt.EMERGENCY)
                 settled = False
@@ -206,7 +221,7 @@ class SwitchManager:
         選出されたポケモンを場に出し、着地処理を実行する。
         """
         # ポケモンを場に出す
-        for state in self.battle.player_states.values():
+        for state in self.battle.states:
             new = state.selection[0]
             self._switch_in(state, new)
 
@@ -229,9 +244,9 @@ class SwitchManager:
             flag: 対象とする割り込みフラグ
             process_event_on_each_switch: 各交代ごとにON_SWITCH_INを発火する場合True
         """
-        switched_players = set()
+        switched_indexes: set[int] = set()
 
-        for player, state in self.battle.player_states.items():
+        for index, state in enumerate(self.battle.states):
             if state.interrupt != flag:
                 continue
 
@@ -250,23 +265,22 @@ class SwitchManager:
                 command = state.pop_command()
             else:
                 # 方策関数に従う
-                commands = self.battle.resolve_command("switch", player)
-                command = commands[player]
+                commands = self.battle.command_manager.resolve_command_at("switch", [index])
+                command = commands[index]
 
-            self.run_switch(
-                player,
+            self.run_switch_at(
+                index,
                 state.team[command.index],
                 process_events_after_switch=process_event_on_each_switch
             )
-            switched_players.add(player)
+            switched_indexes.add(index)
 
         if process_event_on_each_switch:
             return
 
         # 交代したプレイヤー全員の着地処理を同時に実行
         for mon in self.battle.resolve_speed_order():
-            player = self.battle.get_player(mon)
-            if player in switched_players:
+            if self.battle.index_of_mon(mon) in switched_indexes:
                 self._events.emit(
                     Event.ON_SWITCH_IN,
                     EventContext(source=mon),
@@ -309,24 +323,24 @@ class SwitchManager:
 
         # 瀕死による交代フラグを設定
         if not self.battle.has_interrupt():
-            for state in self.battle.player_states.values():
+            for state in self.battle.states:
                 if state.active.fainted:
                     state.interrupt = Interrupt.FAINTED
 
         # 交代を行うプレイヤー（瀕死交代・緊急交代の両方を対象にする）
-        faint_players = [pl for pl, state in self.battle.player_states.items()
-                         if state.interrupt == Interrupt.FAINTED]
-        emergency_players = [pl for pl, state in self.battle.player_states.items()
-                             if state.interrupt == Interrupt.EMERGENCY]
+        faint_seats = [i for i, state in enumerate(self.battle.states)
+                       if state.interrupt == Interrupt.FAINTED]
+        emergency_seats = [i for i, state in enumerate(self.battle.states)
+                           if state.interrupt == Interrupt.EMERGENCY]
 
         # 対象プレイヤーがいなければ終了
-        if not faint_players and not emergency_players:
+        if not faint_seats and not emergency_seats:
             return
 
         # 非進行ガード: 両プレイヤーの総ポケモン数を超えて再帰した場合は、
         # 方策関数が瀕死交代・緊急交代を進行させるコマンドを返せていないと判断し、
         # 無限再帰（RecursionError）の代わりに診断可能な例外を送出する。
-        max_depth = sum(len(state.team) for state in self.battle.player_states.values())
+        max_depth = sum(len(state.team) for state in self.battle.states)
         if _depth > max_depth:
             raise InvalidCommandError(
                 "瀕死交代が進行していません。方策関数が有効な交代コマンドを"
@@ -334,9 +348,9 @@ class SwitchManager:
             )
 
         # 交代
-        if faint_players:
+        if faint_seats:
             self.run_interrupt_switch(Interrupt.FAINTED, False)
-        if emergency_players:
+        if emergency_seats:
             self.run_interrupt_switch(Interrupt.EMERGENCY)
 
         # 上記の交代（入場時ダメージ等）でさらに瀕死交代・緊急交代が発生していない
@@ -399,8 +413,7 @@ class SwitchManager:
         """
         winner_decided = False
         for mon in self.battle.resolve_speed_order():
-            player = self.battle.get_player(mon)
-            state = self.battle.player_states[player]
+            state = self.battle.state(self.battle.index_of_mon(mon))
             if state.interrupt != Interrupt.EJECTPACK_REQUESTED:
                 continue
             if not winner_decided:

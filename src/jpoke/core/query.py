@@ -179,18 +179,24 @@ class PokemonQuery:
 
     def is_first_actor(self, player: Player) -> bool | None:
         """このターンで player が先攻かどうかを返す（1vs1想定）。"""
+        return self.is_first_actor_at(self.battle.index_of(player))
+
+    def is_first_actor_at(self, index: int) -> bool | None:
+        """席 index 版の `is_first_actor`（内部用）。"""
         order = self.battle.turn_controller.action_order
         if not order:
             return None
-        index = self.battle.players.index(player)
         return order[0] == index
 
     def is_second_actor(self, player: Player) -> bool | None:
         """このターンで player が後攻かどうかを返す（1vs1想定）。"""
+        return self.is_second_actor_at(self.battle.index_of(player))
+
+    def is_second_actor_at(self, index: int) -> bool | None:
+        """席 index 版の `is_second_actor`（内部用）。"""
         order = self.battle.turn_controller.action_order
         if not order:
             return None
-        index = self.battle.players.index(player)
         return order[0] != index
 
     def is_hazard_immune(self, pokemon: Pokemon) -> bool:
@@ -220,7 +226,11 @@ class PokemonQuery:
         Returns:
             bool: 交代可能な場合True、そうでない場合False
         """
-        state = self.battle.player_states[player]
+        return self.can_switch_at(self.battle.index_of(player))
+
+    def can_switch_at(self, index: int) -> bool:
+        """席 index 版の `can_switch`（内部用）。"""
+        state = self.battle.state(index)
         # 控えのポケモンがすべて瀕死の場合は交代不可
         if all(mon.fainted for mon in state.bench):
             return False
@@ -242,7 +252,11 @@ class PokemonQuery:
         Returns:
             bool: 交代先が残っている場合True
         """
-        state = self.battle.player_states[player]
+        return self.has_available_bench_at(self.battle.index_of(player))
+
+    def has_available_bench_at(self, index: int) -> bool:
+        """席 index 版の `has_available_bench`（内部用）。"""
+        state = self.battle.state(index)
         return any(not mon.fainted for mon in state.bench)
 
     def get_volatile_duration(self, ctx: AttackContext, name: str, count: int) -> int:

@@ -278,7 +278,7 @@ critical_hits = [
 
 | API | 概要 |
 |---|---|
-| `copy(reseed=False, copy_logs=True, omniscient=False)` | `Battle` インスタンスを複製する。`reseed=True` にすると複製側の `random`/`decision_random` を派生シードで再初期化し、木探索で兄弟ノード間の乱数系列が相関するのを避けられる（複製元の乱数系列は消費されない）。`copy_logs=False` にすると `event_logger`/`command_log`（対戦開始からの全履歴）をdeepcopyせず、複製先に空の新規ログを持たせる（複製元のログには影響しない）。木探索の内部シミュレーションのようにログを参照しない用途では、ターン数に比例して増える全履歴コピーのコストを避けられる。`omniscient=True` にすると複製先の `observer` を `None` にする。`choose_command()` が受け取る `battle` は情報隠蔽済みの観測（`observer` が自分自身に設定されたコピー）であることがあり、そのまま `copy()` すると複製先にも情報隠蔽が引き継がれてしまうため、相手の合法手もライブ計算する全知シミュレーションが前提の木探索（`MinimaxPlayer` 等）ではこのオプションを使う |
+| `copy(reseed=False, copy_logs=True)` | `Battle` インスタンスを複製する。`reseed=True` にすると複製側の `random`/`decision_random` を派生シードで再初期化し、木探索で兄弟ノード間の乱数系列が相関するのを避けられる（複製元の乱数系列は消費されない）。`copy_logs=False` にすると `event_logger`/`command_log`（対戦開始からの全履歴）をdeepcopyせず、複製先に空の新規ログを持たせる（複製元のログには影響しない）。木探索の内部シミュレーションのようにログを参照しない用途では、ターン数に比例して増える全履歴コピーのコストを避けられる。観測（`build_observation()` の結果）を複製した場合も視点とスナップショット利用の状態は引き継がれ、複製先で `step()` を呼んで盤面が進んだ後は相手の合法手もライブ計算される（探索の内部シミュレーションはそのまま `copy()` してよい） |
 | `build_observation(observer, copy_logs=True)` | 指定した `observer` 視点で情報を隠蔽した `Battle` の複製を作る（`choose_command()`/`choose_selection()` に渡される盤面）。`command_manager.py`/`turn_controller.py` から毎ターンの行動選択フェーズで呼ばれるホットパス。`copy_logs` の意味は `copy()` と同じで、既定は `True`（ログを引き継ぐ）。方策実装がログを参照する可能性がある汎用の呼び出し経路では既定のまま使うこと。ログを参照しないと分かっている用途（木探索の内部シミュレーション等）でのみ明示的に `copy_logs=False` を指定してコピー負荷を減らせる |
 
 ```python
@@ -425,6 +425,34 @@ class StrongestMovePlayer(Player):
 （`RandomPlayer` 等の既存プレイヤーが行動選択に使っているのと同じ乱数源）を使う。ダメージ・
 命中判定など対戦進行そのものに使われる `battle.random` とは独立な系列なので、`Battle(seed=...)`
 で固定した対戦全体の再現性を壊さずに方策側の乱数だけを扱える。
+
+### 観測内の相手（代役）と `make_opponent_stub()`
+
+`choose_command()` が受け取る `battle` は観測（情報隠蔽済みの盤面）で、その
+`battle.opponent(self)` は相手本人ではなく、情報を持たない**代役の `Player`**
+である。代役の `.team` は空なので、相手の判明済みの情報（種族・公開された技・持ち物など）は
+`battle.get_team(battle.opponent(self))` で読むこと。
+
+```python
+opponent = battle.opponent(self)
+opponent.team                  # 空（代役は情報を持たない）
+battle.get_team(opponent)      # 判明済みの情報はこちらで読む
+```
+
+`Player.make_opponent_stub()` を上書きすると、探索のシミュレーション内で
+相手の割り込み交代（瀕死交代・とんぼがえり等）を決める相手モデルを差し込める。既定は
+合法手の先頭を選ぶ素の `Player` を返す。代役の `username` はエンジンが本物の相手の名前で
+上書きする。
+
+```python
+class MyPlayer(TreeSearchPlayer):
+    def make_opponent_stub(self) -> Player:
+        return MyOpponentModel()  # 割り込み交代の選び方を自前のモデルにする
+```
+
+`TreeSearchPlayer` を使わずに独自の探索を書く場合は注意が必要。シミュレーション内で
+自分の割り込み交代が起きると自分の `choose_command()` が再入されるため、再入ガード
+（探索中かどうかのフラグを見て、探索せず即決する）を入れること。
 
 ### Player の同一性（identity）に関する制約
 

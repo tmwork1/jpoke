@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 
 from jpoke.utils import fast_copy
 from jpoke.types import HandlerSource, ContextRole, RoleSpec, Side
-from jpoke.core.player import Player
 
 
 class HandlerReturn(NamedTuple):
@@ -73,14 +72,15 @@ class Handler:
 class RegisteredHandler:
     """登録済みのイベントハンドラ情報。
 
-    ハンドラとその主体（ポケモンまたはプレイヤー）の組み合わせを保持する。
+    ハンドラとその主体（ポケモンまたは席 index）の組み合わせを保持する。
 
     Attributes:
         handler: ハンドラ定義
-        registered_subject: ハンドラの主体（ポケモンまたはプレイヤー）
+        registered_subject: ハンドラの主体（ポケモン、またはサイドの場など
+            席単位の効果では席 index (int)）
     """
     handler: Handler
-    registered_subject: Pokemon | Player
+    registered_subject: Pokemon | int
 
     def __deepcopy__(self, memo):
         cls = self.__class__
@@ -95,24 +95,23 @@ class RegisteredHandler:
             old: 複製前のBattle
             new: 複製後のBattle
         """
-        if isinstance(self.registered_subject, Player):
-            return
+        if isinstance(self.registered_subject, int):
+            return  # 席 index はコピー前後で不変
 
-        player = old.get_player(self.registered_subject)  # 元のBattleからプレイヤーを特定
-        old_state = old.player_states[player]
-        team_index = old_state.team.index(self.registered_subject)
-        self.registered_subject = new.player_states[player].team[team_index]
+        index = old.index_of_mon(self.registered_subject)  # 元のBattleから席を特定
+        team_index = old.state(index).team.index(self.registered_subject)
+        self.registered_subject = new.state(index).team[team_index]
 
     def get_subject(self, battle: Battle) -> Pokemon | None:
         """ハンドラの主体となるポケモンを取得する。
 
-        Playerの場合は現在場に出ているポケモンを返す。
+        席 index の場合は、その席の現在場に出ているポケモンを返す。
 
         Returns:
             Pokemon | None: ハンドラの主体となるポケモン。
-                主体がPlayerで場が空いている場合は None
+                主体が席 index で場が空いている場合は None
         """
-        if isinstance(self.registered_subject, Player):
-            return battle.get_active(self.registered_subject)
+        if isinstance(self.registered_subject, int):
+            return battle.state(self.registered_subject).active
         else:
             return self.registered_subject

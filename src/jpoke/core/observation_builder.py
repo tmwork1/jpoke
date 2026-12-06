@@ -47,7 +47,18 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
         一時的に空へ差し替えてから deepcopy し、完了後直ちに復元する」
         方式を再利用している。
     """
+    assert not battle.from_observation, "観測から観測は作れない（from_observation の盤面では build を呼ばない）"
     opponent = battle.opponent(observer)
+
+    # 相手席に置く代役を取得する（実戦 Battle 側にキャッシュ。deepcopy 前に登録して
+    # コピー側の _opponent_stubs にも同じ代役が入るようにする）
+    seat = battle.index_of(observer)
+    stub = battle._opponent_stubs.get(seat)
+    if stub is None:
+        stub = observer.make_opponent_stub()
+        # 名前は公開情報なので、観測の表示・ログ用に本物の相手の名前を引き継ぐ
+        stub.username = opponent.username
+        battle._opponent_stubs[seat] = stub
 
     # Battle インスタンスをコピーして、相手プレイヤーの情報を隠蔽する
     if copy_logs:
@@ -72,22 +83,40 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
     # 作られて同じ選択を繰り返す無限ループに陥る
     # （交代コマンドのみ選ばれ続け技が二度と使われない不具合の原因だった）。
     new.decision_random = battle.decision_random
-    new.observer = observer
-    _mask(new, opponent)
+    new.observer_index = seat
+    new._use_command_snapshot = True
+    _mask(new, 1 - seat)
+    _replace_player(new, opponent, stub)
+    new.from_observation = True
     return new
 
 
-def _mask(battle: Battle, player: Player):
+def _replace_player(battle: Battle, old: Player, new_player: Player) -> None:
+    """観測内の本物の相手 Player を代役に差し替える。
+
+    席 index 化により、Battle 内部は Player ではなく席 index で状態を持つため、
+    付け替えは席の対応表（`players` と `_player_states_map`）だけでよい。
+
+    Args:
+        battle: 付け替え対象の観測コピー
+        old: 本物の相手 Player
+        new_player: 代役 Player
+    """
+    battle.players = tuple(new_player if p is old else p for p in battle.players)
+    battle._player_states_map = dict(zip(battle.players, battle._player_states))
+
+
+def _mask(battle: Battle, seat: int):
     """PlayerState インスタンスの情報を隠蔽する。
 
     Args:
         battle: Battle インスタンス
-        player: 隠蔽対象のプレイヤー
+        seat: 隠蔽対象の席 index
     """
     global OBSERVED_MOVE_INDEXES
     OBSERVED_MOVE_INDEXES = {}
 
-    state = battle.player_states[player]
+    state = battle.state(seat)
 
     # 場に出ているポケモンを特定する（交代前など active_index が未設定の局面もあるため
     # battle.actives/get_active は使わない。両者とも未設定なら例外を送出する仕様のため）。
@@ -105,7 +134,7 @@ def _mask(battle: Battle, player: Player):
     if battle.phase == "selection":
         return
 
-    _mask_command(battle, player)
+    _mask_command(battle, seat)
     return
 
 
@@ -219,8 +248,8 @@ def _mask_move(mon: Pokemon):
     mon.moves = new_moves
 
 
-def _mask_command(battle: Battle, player: Player):
-    state = battle.player_states[player]
+def _mask_command(battle: Battle, seat: int):
+    state = battle.state(seat)
     active = state.active
 
     # 予約済みコマンドをクリアする
@@ -233,7 +262,7 @@ def _mask_command(battle: Battle, player: Player):
     elif battle.phase == "switch":
         # 後攻でかつ生存している場合は技コマンドの予約が必要
         if (
-            battle.query.is_second_actor(player)
+            battle.query.is_second_actor_at(seat)
             and active.alive
         ):
             state.required_command_type = "move"
