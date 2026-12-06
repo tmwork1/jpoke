@@ -87,18 +87,6 @@ def _reset_negative_ranks(battle: Battle, mon: Pokemon, reason: str) -> bool:
     )
     return True
 
-def mega_modify_command_options(battle: Battle, ctx: EventContext, value: list[Command]) -> HandlerReturn:
-    """メガストーン: メガシンカコマンドを追加する。"""
-    mon = ctx.source
-    if not battle.option.mega_evolution or not mon.can_megaevolve():
-        return HandlerReturn(value=value)
-
-    for cmd in value:
-        if cmd.is_regular_move:
-            value.append(Command.get_megaevol_command(cmd.index))
-
-    return HandlerReturn(value=value)
-
 def mega_prevent_item_change(battle: Battle, ctx: EventContext, value: bool) -> HandlerReturn:
     """メガストーン: 対応する種族（メガシンカ前後どちらも含む）が持っている間は
     トリック・すりかえ・ほしがる・どろぼう・特性マジシャン・わるいてぐせ・

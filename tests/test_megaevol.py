@@ -71,6 +71,23 @@ def test_メガシンカ_コマンドが追加される(stone: str, normal_name:
     assert Command.MEGAEVOL_0 in commands
 
 
+def test_メガシンカ_コマンドは合法手にちょうど1回だけ含まれる():
+    """メガシンカコマンドの追加経路が一本化され、MEGAEVOL_k が重複しないこと。"""
+    battle = t.start_battle(
+        team0=[
+            Pokemon("リザードン", item_name="リザードナイトX"),
+            Pokemon("ピカチュウ"),
+        ],
+        team1=[Pokemon("ピカチュウ")],
+    )
+    player = battle.players[0]
+    with battle.phase_context("action"):
+        commands = battle.available_commands(player)
+    megaevol_commands = [cmd for cmd in commands if cmd.is_megaevol]
+    assert megaevol_commands.count(Command.MEGAEVOL_0) == 1
+    assert len(commands) == len(set(commands))
+
+
 @pytest.mark.parametrize(
     ("normal_name", "mega_name"),
     [

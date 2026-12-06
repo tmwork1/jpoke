@@ -63,10 +63,6 @@ def _add_mega_stones(items: dict[ItemName, ItemData]):
             fling_power=80,
             mega_evolve=forms,
             handlers={
-                Event.ON_MODIFY_COMMAND_OPTIONS: h.ItemHandler(
-                    h.mega_modify_command_options,
-                    subject_spec="source:self"
-                ),
                 Event.ON_CHECK_ITEM_CHANGE: h.ItemHandler(
                     h.mega_prevent_item_change,
                     subject_spec="target:self",
