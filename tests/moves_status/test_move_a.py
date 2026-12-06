@@ -300,7 +300,7 @@ def test_アンコール_PP消費後に失敗した技が対象になる():
 
     t.run_move(battle, 0, 0)  # ピカチュウ: ねごと（ねむり状態でないため失敗する）
     assert negoto.pp == 11, "失敗してもねごとのPPは消費される"
-    assert mon.pp_consumed_move.name == "ねごと"
+    assert mon.pp_consumed_move_name == "ねごと"
 
     t.run_move(battle, 1, 0)  # カビゴン: アンコール（ねごとは non_encore のため失敗する）
     assert not mon.has_volatile("アンコール")
@@ -330,7 +330,7 @@ def test_アンコール_ねごとで実行された技には失敗する():
     ねごと自身（non_encore ラベル持ち）として扱われるため失敗する。
 
     ねごとの実行中に last_move がサブ技（たいあたり）で上書きされても、
-    サブ技はPPを消費しないため pp_consumed_move はねごと自身のままである
+    サブ技はPPを消費しないため pp_consumed_move_name はねごと自身のままである
     ことを利用して判定する回帰テスト。
     """
     battle = t.start_battle(
@@ -342,9 +342,9 @@ def test_アンコール_ねごとで実行された技には失敗する():
     mon = battle.actives[0]
 
     t.run_move(battle, 0, 0)  # ピカチュウ: ねごと（候補はたいあたりのみ）
-    assert mon.selected_move.name == "ねごと"
+    assert mon.selected_move_name == "ねごと"
     assert mon.last_move.name == "たいあたり"
-    assert mon.pp_consumed_move.name == "ねごと"
+    assert mon.pp_consumed_move_name == "ねごと"
 
     t.run_move(battle, 1, 0)  # カビゴン: アンコール（ねごとは non_encore のため失敗する）
     assert not mon.has_volatile("アンコール")
@@ -488,7 +488,7 @@ def test_いちゃもん_すでにいちゃもん状態の相手には失敗す�
 
 def test_いちゃもん_まもる連続使用失敗直後でも直前の選択技をロックする():
     """いちゃもん: 相手がまもるを連続使用して2回目が失敗した直後でも、
-    selected_move は連続使用失敗によって書き換えられないため、
+    selected_move_name は連続使用失敗によって書き換えられないため、
     正しく直前に選択した「まもる」をロックできることを確認する。"""
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", move_names=["いちゃもん"])],
@@ -502,11 +502,11 @@ def test_いちゃもん_まもる連続使用失敗直後でも直前の選択�
     assert battle.move_executor.move_success
     t.end_turn(battle)
 
-    # 2ターン目: まもる失敗（連続使用）。selected_move は「まもる」のまま保持される
+    # 2ターン目: まもる失敗（連続使用）。selected_move_name は「まもる」のまま保持される
     t.run_move(battle, 1, 0)
     assert not battle.move_executor.move_success
-    assert defender.selected_move is not None
-    assert defender.selected_move.name == "まもる"
+    assert defender.selected_move_name is not None
+    assert defender.selected_move_name == "まもる"
 
     # 攻撃側がいちゃもんを使用 → 直前に選択した「まもる」が正しくロックされる
     t.run_move(battle, 0)

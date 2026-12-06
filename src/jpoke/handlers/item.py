@@ -1668,11 +1668,11 @@ def himeri_select_move_to_restore(mon: Pokemon) -> Move | None:
     """ヒメリのみ: PPが0の技が複数ある場合に回復対象を選ぶ（なげつける・むしくい・
     ついばむ・ほおばる・おちゃかい等、使用中の技以外から発動する経路で使う）。
 
-    最後にPPを消費した技（pp_consumed_move）がPP0であればそれを優先し、
+    最後にPPを消費した技（pp_consumed_move_name）がPP0であればそれを優先し、
     なければ技リストの先頭にあるPP0の技を対象にする
     （一次情報 .internal/spec/items/ヒメリのみ.md「第五世代以降」の優先順位）。
     """
-    move = mon.pp_consumed_move
+    move = mon.find_move(mon.pp_consumed_move_name)
     if move is not None and move.pp == 0:
         return move
     return next((m for m in mon.moves if m.pp == 0), None)

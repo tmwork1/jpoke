@@ -96,6 +96,112 @@ def _start_with_logs():
     t.run_move(battle, 0)
     return battle
 
+# ── 技スロットの同一性・技名管理（last_move / pp_consumed_move_name / selected_move_name）──
+
+def _step(battle, cmd0, cmd1):
+    """両プレイヤーのコマンドを指定して1ターン進める。"""
+    battle.step({battle.players[0]: cmd0, battle.players[1]: cmd1})
+
+def _slot_pp(battle) -> list[list[tuple[str, int]]]:
+    """全ポケモンの技スロット(技名, PP)を列挙する。"""
+    return [
+        [(m.name, m.pp) for m in mon.moves]
+        for pl in battle.players
+        for mon in battle.player_states[pl].team
+    ]
+
+def _run_ab(team0, team1, pre, post):
+    """途中で copy した盤面（B）と copy しない盤面（A）を同じコマンド列で進め、技スロットPPを返す。"""
+    battle = t.start_battle(team0, team1, damage_roll="min")
+    for c0, c1 in pre:
+        _step(battle, c0, c1)
+    copied = battle.copy()
+    for c0, c1 in post:
+        _step(battle, c0, c1)
+        _step(copied, c0, c1)
+    return _slot_pp(battle), _slot_pp(copied)
+
+
+def test_Pokemon_copy後もlast_moveが技スロットと同一オブジェクト():
+    from jpoke.enums import Command
+    battle = t.start_battle(
+        [Pokemon("ピカチュウ", move_names=["でんこうせっか", "10まんボルト"])],
+        [Pokemon("カビゴン", move_names=["のしかかり", "ねむる"])],
+        damage_roll="min",
+    )
+    _step(battle, Command.get_move_command(1), Command.get_move_command(0))
+    for b in (battle, battle.copy()):
+        for mon in b.actives:
+            assert mon.last_move is not None
+            assert any(mon.last_move is m for m in mon.moves)
+
+
+def test_Pokemon_copy後もうらみが技スロットのPPを減らす():
+    from jpoke.enums import Command
+    mv = Command.get_move_command
+    a, b = _run_ab(
+        [Pokemon("ピカチュウ", move_names=["うらみ", "でんこうせっか"])],
+        [Pokemon("カビゴン", move_names=["のしかかり", "ねむる"])],
+        pre=[(mv(1), mv(0))], post=[(mv(0), mv(0))],
+    )
+    assert a == b
+    # のしかかり2回使用(-2) + うらみ(-4)
+    from jpoke.model import Move
+    assert dict(b[1])["のしかかり"] == Move("のしかかり").data.pp - 6
+
+
+def test_Pokemon_copy後もさいはいが技スロットのPPを消費する():
+    from jpoke.enums import Command
+    mv = Command.get_move_command
+    a, b = _run_ab(
+        [Pokemon("ピカチュウ", move_names=["さいはい", "でんこうせっか"])],
+        [Pokemon("カビゴン", move_names=["のしかかり", "ねむる"])],
+        pre=[(mv(1), mv(0))], post=[(mv(0), mv(1))],
+    )
+    assert a == b
+
+
+def test_Pokemon_copy後もヒメリのみが技スロットのPPを回復する():
+    from jpoke.enums import Command
+    mv = Command.get_move_command
+    kab = Pokemon("カビゴン", item_name="ヒメリのみ", move_names=["のしかかり", "ねむる"])
+    kab.moves[0].pp = 5
+    a, b = _run_ab(
+        [Pokemon("ピカチュウ", move_names=["うらみ", "でんこうせっか"])],
+        [kab],
+        pre=[(mv(1), mv(0))], post=[(mv(0), mv(0))],
+    )
+    assert a == b
+
+
+def test_Pokemon_copy後もへんしん中のlast_moveがpre_transform_movesと同一オブジェクト():
+    from jpoke.enums import Command
+    battle = t.start_battle(
+        [Pokemon("メタモン", move_names=["へんしん"])],
+        [Pokemon("カビゴン", move_names=["のしかかり", "ねむる"])],
+        damage_roll="min",
+    )
+    _step(battle, Command.get_move_command(0), Command.get_move_command(0))
+    mon = battle.actives[0]
+    assert mon.pre_transform_moves is not None
+    for b in (battle, battle.copy()):
+        mon = b.actives[0]
+        assert mon.last_move is mon.pre_transform_moves[0]
+        assert mon.find_move(mon.pp_consumed_move_name) is mon.pre_transform_moves[0]
+
+
+def test_Pokemon_find_move_へんしん中は現在の技を優先し無ければ変身前の技を返す():
+    mon = Pokemon("メタモン", move_names=["へんしん"])
+    original = mon.moves[0]
+    assert mon.find_move("へんしん") is original
+    assert mon.find_move(None) is None
+    assert mon.find_move("わるあがき") is None
+    from jpoke.model import Move
+    mon.pre_transform_moves = mon.moves
+    mon.moves = [Move("のしかかり")]
+    assert mon.find_move("のしかかり") is mon.moves[0]
+    assert mon.find_move("へんしん") is original
+
 
 def test_RegisteredHandler_deepcopy後もhandlerは同一オブジェクト():
     """RegisteredHandler の複製では frozen な Handler を共有し、主体だけ付け替える。"""

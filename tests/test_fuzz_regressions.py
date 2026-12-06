@@ -182,16 +182,16 @@ def test_いちゃもん_タイプ無効で不発した直後でもその技を�
     t.fix_random(battle, 0.99)
     attacker, defender = battle.actives
 
-    # 1手目: でんきショック（電気技）が成功する（selected_move = でんきショック）
+    # 1手目: でんきショック（電気技）が成功する（selected_move_name = でんきショック）
     t.run_move(battle, 0, 0)
     assert battle.move_executor.move_success
-    assert attacker.selected_move.name == "でんきショック"
+    assert attacker.selected_move_name == "でんきショック"
 
     # 2手目: たいあたり（ノーマル技）はゴーストタイプのゲンガーに無効化されて不発になるが、
-    # PPは既に消費されているため selected_move は「たいあたり」に更新されるべき
+    # PPは既に消費されているため selected_move_name は「たいあたり」に更新されるべき
     t.run_move(battle, 0, 1)
     assert battle.move_executor.move_success is False
-    assert attacker.selected_move.name == "たいあたり"
+    assert attacker.selected_move_name == "たいあたり"
 
     # defender（ゲンガー）がいちゃもんを使用 → 直前に選択した「たいあたり」がロックされる
     # （修正前は古い「でんきショック」が誤ってロックされていた）
@@ -280,7 +280,7 @@ def test_おだてる_自分自身のHPコストで同一ターン内にすで�
 
 def test_かなしばり_タイプ無効で不発した技はPPが消費されず対象にならない():
     """selected_move（本ファイルの いちゃもん 回帰テスト参照）と異なり、かなしばりが参照する
-    pp_consumed_move は _consume_pp 内でPPが実際に消費された（v > 0）場合のみ更新される
+    pp_consumed_move_name は _consume_pp 内でPPが実際に消費された（v > 0）場合のみ更新される
     フィールドであり、今回のselected_move更新タイミング修正の対象外である。
 
     タイプ無効による不発自体はPP消費（v=1）の後に判定されるため、この回帰テストでは
@@ -297,7 +297,7 @@ def test_かなしばり_タイプ無効で不発した技はPPが消費され�
 
     t.run_move(battle, 0, 0)
     assert battle.move_executor.move_success is False  # タイプ無効で不発
-    assert attacker.pp_consumed_move.name == "たいあたり"
+    assert attacker.pp_consumed_move_name == "たいあたり"
 
     t.run_move(battle, 1, 0)
     assert attacker.has_volatile("かなしばり")
@@ -448,7 +448,7 @@ def test_ききかいひ_通常の交代コマンドで場に出た直後の入�
     assert battle.player_states[player1].interrupt == Interrupt.NONE
     # 修正前はスキップされ実行されなかったプレイヤー0の技が、同一ターン内で
     # 正しく実行されたことを確認する。
-    assert battle.actives[0].pp_consumed_move.name == "でんこうせっか"
+    assert battle.actives[0].pp_consumed_move_name == "でんこうせっか"
     assert battle.turn == 1
 
     # Turn2: 修正前はプレイヤー0の技コマンドが予約リストに残留する余地があり、
@@ -684,7 +684,7 @@ def test_さいはい_割り込みで相手を瀕死にし勝敗が確定した�
     # Turn1: カビゴンがたいあたりを使い、pp_consumed_moveをたいあたりにしておく。
     # サンダースのさいはいは、まだ相手が技を使っていないため失敗する。
     battle.step(commands={player0: Command.MOVE_0, player1: Command.MOVE_0})
-    assert defender.pp_consumed_move.name == "たいあたり"
+    assert defender.pp_consumed_move_name == "たいあたり"
     growl_pp_before = defender.moves[1].pp
 
     # たいあたりの再実行で確実に瀕死になるようサンダースのHPを削っておく
@@ -1187,7 +1187,7 @@ def test_だっしゅつパック_メガシンカに伴ういかくで相手が�
 
     # 修正前はメガライボルトのでんきショックが丸ごとスキップされ、
     # pp_consumed_moveがNoneのままだった。
-    assert battle.actives[0].pp_consumed_move.name == "でんきショック"
+    assert battle.actives[0].pp_consumed_move_name == "でんきショック"
     assert battle.player_states[player0].reserved_commands == []
     assert battle.player_states[player1].reserved_commands == []
 
@@ -1431,7 +1431,7 @@ def test_だっしゅつパック_自分の番より後の割り込み交代で�
     battle.step()
 
     assert battle.turn == 2  # 例外なく2ターン目が完了したことを確認
-    assert battle.actives[0].pp_consumed_move.name == "たいあたり"  # 新しいコマンドが正しく使われた
+    assert battle.actives[0].pp_consumed_move_name == "たいあたり"  # 新しいコマンドが正しく使われた
 
 
 def test_つめたいいわ_所持者がいる場でバインド技を使ってもValueErrorが発生しない():

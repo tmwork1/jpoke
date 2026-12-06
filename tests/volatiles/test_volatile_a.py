@@ -247,7 +247,7 @@ def test_アンコール_non_encoreラベルの技を使った相手には失敗
     )
     defender = battle.actives[1]
     # わるあがき（non_encoreラベル）を最後にPPを消費した技にする
-    defender.pp_consumed_move = Move("わるあがき")
+    defender.pp_consumed_move_name = "わるあがき"
     t.run_move(battle, 0)
     assert not defender.has_volatile("アンコール")
 
@@ -274,7 +274,7 @@ def test_アンコール_バーンアクセルを使った相手には失敗す�
         accuracy=100,
     )
     defender = battle.actives[1]
-    defender.pp_consumed_move = Move("バーンアクセル")
+    defender.pp_consumed_move_name = "バーンアクセル"
     t.run_move(battle, 0)
     assert not defender.has_volatile("アンコール")
 
@@ -326,8 +326,8 @@ def test_アンコール_未行動の相手には失敗する():
         accuracy=100,
     )
     defender = battle.actives[1]
-    # pp_consumed_move は None のまま（デフォルト）
-    assert defender.pp_consumed_move is None
+    # pp_consumed_move_name は None のまま（デフォルト）
+    assert defender.pp_consumed_move_name is None
     t.run_move(battle, 0)
     assert not defender.has_volatile("アンコール")
 

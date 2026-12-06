@@ -3189,8 +3189,8 @@ def ぶきみなじゅもん_reduce_defender_pp(battle: Battle, ctx: AttackConte
     if _is_sheer_force_blocked(ctx):
         return HandlerReturn(value=value)
     mon = ctx.defender
-    if mon.pp_consumed_move is not None:
-        move = mon.pp_consumed_move
+    move = mon.find_move(mon.pp_consumed_move_name)
+    if move is not None:
         move.modify_pp(-3)
         # move.modify_pp は通常のPP消費経路（move_executor._consume_pp）を経由しないため、
         # ここで改めて Event.ON_PP_CONSUMED を発火し、ヒメリのみ等の「PPが0になったとき」

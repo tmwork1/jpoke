@@ -63,7 +63,7 @@ class MoveExecutor:
         self.critical: bool | None = None
 
         # run_moveのネスト呼び出し深度（ねごと・さいはい等のサブ技実行を検出するため）。
-        # 深度が1（トップレベル実行）のときのみ selected_move を更新する。
+        # 深度が1（トップレベル実行）のときのみ selected_move_name を更新する。
         self._run_move_depth: int = 0
 
     def reset_monitoring_flags(self):
@@ -357,7 +357,7 @@ class MoveExecutor:
                 # 「選択した技」として正しく記録される（PPは既に消費済みのため。
                 # .internal/spec/volatiles/いちゃもん.md 参照）。
                 if self._run_move_depth == 1:
-                    ctx.attacker.selected_move = ctx.move
+                    ctx.attacker.selected_move_name = cast(MoveName, ctx.move.name)
 
                 # 技を実際に使う開始時の副作用を適用する
                 self._events.emit(Event.ON_BEGIN_MOVE, ctx)
@@ -564,7 +564,7 @@ class MoveExecutor:
 
             # 発動した技の確定
             ctx.attacker.last_move = ctx.move
-            # selected_move はPP消費時点（本メソッド前段）で確定済みのためここでは更新しない。
+            # selected_move_name はPP消費時点（本メソッド前段）で確定済みのためここでは更新しない。
             # non_negotoでない技のみバトル全体の最後使用技として記録する
             if not ctx.move.has_flag("non_negoto"):
                 self.battle.last_used_move_name = cast(MoveName, ctx.move.name)
@@ -831,7 +831,7 @@ class MoveExecutor:
             ctx.attacker.pp_consumed_moves.add(cast(MoveName, move.name))
             # 最後にPPを消費した技として記録する（かなしばり・うらみ・さいはい等の参照先）。
             # ねごとのサブ技は ねごと_suppress_pp により v=0 となるためここには記録されない。
-            ctx.attacker.pp_consumed_move = move
+            ctx.attacker.pp_consumed_move_name = cast(MoveName, move.name)
         self.battle.add_event_log(
             ctx.attacker,
             LogCode.PP_CONSUMED,

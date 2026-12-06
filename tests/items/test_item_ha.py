@@ -682,7 +682,7 @@ def test_ヒメリのみ_PPが0の技が複数ある場合は最後に使われ�
     defender = battle.actives[1]
     defender.moves[0].pp = 0
     defender.moves[1].pp = 0
-    defender.pp_consumed_move = defender.moves[1]
+    defender.pp_consumed_move_name = defender.moves[1].name
     t.run_move(battle, 0)
     assert defender.moves[0].pp == 0
     assert defender.moves[1].pp == 10
@@ -701,7 +701,7 @@ def test_ヒメリのみ_うらみでPPが0になったとき発動する():
     )
     defender = battle.actives[1]
     defender.moves[0].pp = 4
-    defender.pp_consumed_move = defender.moves[0]
+    defender.pp_consumed_move_name = defender.moves[0].name
     t.run_move(battle, 0)
     assert defender.moves[0].pp == 10
     assert not defender.has_item()
@@ -717,7 +717,7 @@ def test_ヒメリのみ_ぶきみなじゅもんでPPが0になったとき発�
     )
     defender = battle.actives[1]
     defender.moves[0].pp = 3
-    defender.pp_consumed_move = defender.moves[0]
+    defender.pp_consumed_move_name = defender.moves[0].name
     t.run_move(battle, 0)
     assert defender.moves[0].pp == 10
     assert not defender.has_item()

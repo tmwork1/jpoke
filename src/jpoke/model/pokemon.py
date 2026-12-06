@@ -111,10 +111,12 @@ class Pokemon:
         self.volatiles: dict[VolatileName, Volatile] = {}
         self.boosts: dict[Stat, int] = {k: 0 for k in STATS}
         self.last_move: Move | None = None
-        # トップレベルで選択した技（ねごと等のネスト実行では更新されない、アンコール等用）。
-        self.selected_move: Move | None = None
-        # 最後にPPを消費した技（かなしばり・うらみ等用。複数形pp_consumed_movesとは別）。
-        self.pp_consumed_move: Move | None = None
+        # トップレベルで選択した技の名前（ねごと等のネスト実行では更新されない、いちゃもん等用）。
+        # Move オブジェクトの同一性はコピーで壊れやすいため技名で保持する。
+        self.selected_move_name: MoveName | None = None
+        # 最後にPPを消費した技の名前（かなしばり・うらみ等用。複数形pp_consumed_movesとは別）。
+        # 技スロットの Move は find_move(name) で解決する（コピーで同一性が壊れないよう名前で保持）。
+        self.pp_consumed_move_name: MoveName | None = None
 
         # スコープ付きメモリ。技・特性個別のフラグはここに保存し、
         # リセットはスコープ単位（turn: ターン開始 / switch: 登場時・退場時 / battle: リセットなし）
@@ -130,8 +132,8 @@ class Pokemon:
         memo[id(self)] = new
         fast_copy(self, new, keys_to_deepcopy=[
             'ability', 'item', 'moves', 'ailment', 'volatiles',
-            'last_move', 'selected_move', 'pp_consumed_move', 'memory',
-        ])
+            'last_move', 'memory',
+        ], memo=memo)
         return new
 
     # ── リセット ────────────────────────────────────────────────
@@ -156,8 +158,8 @@ class Pokemon:
         # 種族値ベースの値に再計算してリセットする（交代でリセットされる仕様）
         self.update_stats()
         self.last_move = None
-        self.selected_move = None
-        self.pp_consumed_move = None
+        self.selected_move_name = None
+        self.pp_consumed_move_name = None
         self.ability.activated_since_switch_in = False
 
         # 特性の状態をリセット
@@ -1107,6 +1109,28 @@ class Pokemon:
             見つかった場合はMoveオブジェクト、見つからなければNone
         """
         for mv in self.moves:
+            if mv.name == move_name:
+                return mv
+        return None
+
+    def find_move(self, move_name: MoveName | None) -> Move | None:
+        """技名から現在の技スロットの Move を解決する。
+
+        現在の技リストに無く、へんしん中で変身前の技リストに存在する場合はそちらを返す
+        （PP消費後にへんしんした場合に、消費した技のスロットを引けるようにするため）。
+
+        Args:
+            move_name: 技名（None の場合は None を返す）
+
+        Returns:
+            見つかった Move。技スロットに存在しない技（わるあがき等）は None
+        """
+        if move_name is None:
+            return None
+        mv = self.get_move(move_name)
+        if mv is not None:
+            return mv
+        for mv in self.pre_transform_moves or ():
             if mv.name == move_name:
                 return mv
         return None
