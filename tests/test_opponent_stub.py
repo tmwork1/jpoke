@@ -93,7 +93,7 @@ def _observe(battle: Battle, me: Player) -> Battle:
 
 def _faint_foe_in_sim(battle: Battle, me: Player):
     """観測から作った sim で相手の先頭を倒し、割り込み交代まで進めた sim を返す。"""
-    sim = _observe(battle, me).copy(omniscient=True)
+    sim = _observe(battle, me).copy()
     stub = sim.opponent(me)
     t.fix_damage(sim, 999)
     sim.step({me: Command.MOVE_0, stub: Command.MOVE_0})
@@ -164,7 +164,7 @@ def test_from_observation_Battle_copyで引き継がれる():
     assert battle.from_observation is False
     battle.from_observation = True
     assert battle.copy().from_observation is True
-    assert battle.copy(omniscient=True).from_observation is True
+    assert battle.copy().from_observation is True
 
 
 def test_make_opponent_stub_既定は素のPlayerでteamは空():
@@ -208,7 +208,7 @@ def test_代役が受け取った盤面を書き換えても進行中のsimに�
     foe = Player("foe")
     battle = _make_duel(me, foe)
 
-    sim = _observe(battle, me).copy(omniscient=True)
+    sim = _observe(battle, me).copy()
     stub = sim.opponent(me)
     t.fix_damage(sim, 0)  # 自分側の HP を変えるのは代役の書き換えだけにする
     sim.get_active(stub).hp = 1
@@ -237,7 +237,7 @@ def test_代役を各公開APIとsim_stepに渡せる():
     assert obs.available_commands(stub)
     assert obs.available_commands(me)
 
-    sim = obs.copy(omniscient=True)
+    sim = obs.copy()
     sim.step({me: Command.MOVE_0, stub: Command.MOVE_0})
     assert sim.turn == obs.turn + 1
 
@@ -302,6 +302,14 @@ def test_相手がMinimaxPlayerでも自分の探索でnodes_expandedは変化�
     assert me.nodes_expanded > 0
 
 
+def test_観測_copyでも本物の相手に到達できない():
+    battle = _start()
+    me, foe = battle.players
+    sim = battle.build_observation(me).copy()
+    _assert_unreachable(sim, foe)
+    assert sim.from_observation is True
+
+
 def test_観測_from_observationフラグ():
     battle = _start()
     me = battle.players[0]
@@ -309,16 +317,8 @@ def test_観測_from_observationフラグ():
     assert battle.from_observation is False
     assert obs.from_observation is True
     assert obs.copy().from_observation is True
-    assert obs.copy(omniscient=True).from_observation is True
+    assert obs.copy().from_observation is True
     assert obs.build_observation(me).from_observation is True
-
-
-def test_観測_omniscientコピーでも本物の相手に到達できない():
-    battle = _start()
-    me, foe = battle.players
-    sim = battle.build_observation(me).copy(omniscient=True)
-    _assert_unreachable(sim, foe)
-    assert sim.from_observation is True
 
 
 def test_観測_サイドの場が両側にある局面でも本物の相手に到達できない():
@@ -418,6 +418,52 @@ def test_観測で相手の判明済み情報が読めて未判明の技は含�
     assert not team[1].item.name  # 未判明の持ち物は空
 
 
+def test_観測のcopyでも視点が残る():
+    me, foe = Player("me"), Player("foe")
+    battle = _make_duel(me, foe)
+    sim = _observe(battle, me).copy()
+    assert sim.observer is me
+    assert sim.active_pokemon is sim.get_active(me)
+    assert sim.opponent_active_pokemon is sim.get_active(sim.opponent(me))
+
+
+def test_観測のcopyで相手が瀕死交代してもstepが通り相手が交代する():
+    me, foe = Player("me"), Player("foe")
+    battle = _make_duel(me, foe)
+    sim = _observe(battle, me).copy()
+    stub = sim.opponent(me)
+    first = sim.get_active(stub)
+    t.fix_damage(sim, 999)
+    sim.step({me: Command.MOVE_0, stub: Command.MOVE_0})
+    assert sim.get_active(stub) is not first
+    assert sim.get_active(stub).alive
+
+
+def test_観測の最初のstepでスナップショットの相手コマンドが検証を通る():
+    me, foe = Player("me"), Player("foe")
+    battle = _make_duel(me, foe)
+    obs = _observe(battle, me)
+    stub = obs.opponent(me)
+    cmds = obs.available_commands(stub)
+    assert cmds
+    assert obs._use_command_snapshot is True
+    obs.step({me: Command.MOVE_0, stub: cmds[0]})
+    assert obs._use_command_snapshot is False
+
+
+def test_観測の相手の合法手はスナップショットでstep後はライブ計算になる():
+    me, foe = Player("me"), Player("foe")
+    battle = _make_duel(me, foe)
+    obs = _observe(battle, me)
+    stub = obs.opponent(me)
+    snapshot = obs.state(1 - obs.index_of(me)).last_available_commands
+    assert obs.available_commands(stub) is snapshot
+    t.fix_damage(obs, 999)
+    obs.step({me: Command.MOVE_0, stub: Command.MOVE_0})
+    assert obs.available_commands(stub) is not snapshot
+    assert obs._use_command_snapshot is False
+
+
 def test_観測由来の盤面で相手の公開済み控えがなくても代役の交代はIndexErrorにならない():
     """fuzz seed=4698 相当: 相手の控えが未公開のまま、割り込み交代の候補が空になる盤面。
 
@@ -428,9 +474,12 @@ def test_観測由来の盤面で相手の公開済み控えがなくても代�
     foe = Player("foe")
     battle = _make_duel(me, foe, foe_names=("ピカチュウ", "カビゴン"), reveal_bench=False)
 
-    sim = _observe(battle, me).copy(omniscient=True)
+    sim = _observe(battle, me).copy()
     stub = sim.opponent(me)
     assert sim.player_states[stub].selected_indexes == [0]  # 控えは未公開のまま
+    # 実際の割り込み交代は step() の途中（盤面が進んだ後）で起きるため、
+    # スナップショット利用は既に止まっている状態を再現する。
+    sim._use_command_snapshot = False
 
     with sim.phase_context("switch"):
         assert sim.command_manager.available_switch_commands(stub) == []  # マスクで候補が消えている
@@ -444,7 +493,7 @@ def test_観測由来の盤面の割り込み交代でobservation_builder_build�
     me = Player("me")
     foe = Player("foe")
     battle = _make_duel(me, foe)
-    sim = _observe(battle, me).copy(omniscient=True)
+    sim = _observe(battle, me).copy()
     stub = sim.opponent(me)
     t.fix_damage(sim, 999)
 

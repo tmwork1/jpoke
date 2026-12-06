@@ -187,8 +187,14 @@ class Battle:
         # 観測者の席 index（None は全知）。公開名 `observer` は互換プロパティ。
         self.observer_index: int | None = None
         # 観測由来の盤面（build_observation の結果とその copy の子孫）かどうか。
-        # observer が None になる copy(omniscient=True) でも引き継がれる。
+        # copy() でも引き継がれる。
         self.from_observation: bool = False
+        # 相手席の `available_commands` を観測時点のスナップショット
+        # （`last_available_commands`）で返すかどうか。観測の構築時に True にし、
+        # 盤面が進む `step()` が入力コマンドの検証を終えた時点で False に落とす
+        # （盤面が進んだ後のスナップショットは古く、ライブ計算が正しいため）。
+        # 視点（`observer_index`）とは独立で、copy() でも通常の属性として引き継がれる。
+        self._use_command_snapshot: bool = False
         # 観測者の席 index -> 相手席に置く代役 Player のキャッシュ（実戦 Battle 上でのみ追加する）。
         # fast_copy で dict は浅く複製され、値の Player は共有される。
         self._opponent_stubs: dict[int, Player] = {}
@@ -398,8 +404,7 @@ class Battle:
 
     def copy(self,
              reseed: bool = False,
-             copy_logs: bool = True,
-             omniscient: bool = False) -> Battle:
+             copy_logs: bool = True) -> Battle:
         """Battleの複製を作成する。
 
         Args:
@@ -415,15 +420,12 @@ class Battle:
                 増えるため、木探索の内部シミュレーションのようにログを
                 参照しない用途で使うとコピー負荷を削減できる。既定は
                 Trueで、従来通り履歴を引き継いだ複製を作る。
-            omniscient: Trueの場合、複製先の `observer` を `None` にする。
-                `choose_command()` が受け取る `battle` は情報隠蔽済みの観測
-                （`observer` が自分自身に設定されたコピー）であることがあり、
-                これをそのまま `copy()` すると複製先にも `observer` が引き継がれ、
-                以降の `available_commands()` 等が相手の合法手をライブ計算せず
-                スナップショット（`last_available_commands`）を返し続けてしまう。
-                木探索の内部シミュレーションは全知（相手の合法手もライブ計算）を
-                前提とするため、既定はFalseで呼び出し元が明示したときだけ
-                `observer` を外す。
+
+        Note:
+            観測（`build_observation()` の結果）を複製した場合、視点（`observer_index`）と
+            スナップショット利用フラグも引き継がれる。そのため複製先の最初の `step()` の
+            検証までは相手の合法手が観測時点のスナップショットで返り、`step()` で盤面が
+            進んだ後はライブ計算になる（`step()` のdocstring参照）。
 
         Warning:
             copy_logs=Falseの場合、deepcopy実行中に複製元のevent_logger/command_logを
@@ -450,8 +452,6 @@ class Battle:
             new.seed = hash((self.seed, self._reseed_count)) & 0xFFFFFFFF
             new.random = Random(new.seed)
             new.decision_random = Random((new.seed + 0x9E3779B9) & 0xFFFFFFFF)
-        if omniscient:
-            new.observer_index = None
         return new
 
     @contextmanager
@@ -810,7 +810,7 @@ class Battle:
         """
         # 相手の観測状態でコマンドを取得する場合は、最後に利用可能だったコマンドを返す
         index = self.index_of(player)
-        if self.observer_index == 1 - index:
+        if self._use_command_snapshot and self.observer_index == 1 - index:
             return self.state(index).last_available_commands
 
         match self.phase:
@@ -1089,6 +1089,10 @@ class Battle:
 
         Args:
             commands: 各プレイヤーのコマンド辞書。Noneの場合はプレイヤーの方策関数に従う。
+
+        Note:
+            観測由来の盤面では、コマンドの検証が終わった時点（ターン処理の前）で
+            相手の合法手のスナップショット利用を止め、以降はライブ計算に切り替える。
         """
         if self.is_new_turn() and commands is None:
             # is_new_turn()だけで判定すると、行動コマンド選択時の木探索でresolve_action_commands()が再帰的に呼ばれてしまうため、command is Noneのガードが必要。
@@ -1103,6 +1107,10 @@ class Battle:
 
         if not commands:
             raise InvalidCommandError("No commands provided for step().")
+
+        # 入力コマンドの検証が済み、これから盤面が進むので、観測時点のスナップショットは
+        # 以降の相手の合法手として使えない。ここでライブ計算へ切り替える。
+        self._use_command_snapshot = False
 
         # リプレイ再現用に行動コマンドを記録する。外部から commands を直接渡す経路と
         # resolve_command() に解決させる経路の両方をここで一元的に捕捉する。

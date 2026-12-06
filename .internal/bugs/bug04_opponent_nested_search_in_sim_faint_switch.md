@@ -42,7 +42,7 @@
 
 ## 推奨修正方針
 
-- 探索中であることを sim(Battle)側に持たせる(例: `Battle.copy(omniscient=True)` で作った
+- 探索中であることを sim(Battle)側に持たせる(例: 探索用に `Battle.copy()` で作った
   探索用 sim にフラグを立てる)か、探索主体が `configure_sim()` 相当で sim 内の全プレイヤーの
   割り込み交代を `fallback` 方策へ差し替える。どちらでも自分・相手の扱いが対称になる。
 - 合わせて、探索用 sim 内の `resolve_command` では観測コピーを省略する(全知 sim なので

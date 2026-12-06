@@ -84,6 +84,7 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
     # （交代コマンドのみ選ばれ続け技が二度と使われない不具合の原因だった）。
     new.decision_random = battle.decision_random
     new.observer_index = seat
+    new._use_command_snapshot = True
     _mask(new, 1 - seat)
     _replace_player(new, opponent, stub)
     new.from_observation = True

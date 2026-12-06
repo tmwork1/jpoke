@@ -107,8 +107,8 @@ class Player:
 ### 2.4 観測由来の盤面: 観測コピーの代わりに素のコピーを渡す
 
 - `build_observation` が作るコピーに「観測由来」フラグ `from_observation = True` を立てる。
-  フラグは通常の属性として `Battle.copy()` で sim に引き継がれる(`omniscient=True` で
-  `observer` が `None` になっても残る)。
+  フラグは通常の属性として `Battle.copy()` で sim に引き継がれる(`copy()` の `omniscient` 引数は
+  削除済みで、視点 `observer_index` も常に引き継がれる)。
 - 既存の `is_observation()`(`observer is not None`)は意味を変えない。`build_observation` の
   早期 return 条件を `self.is_observation()` から `self.from_observation` に変える。これにより
   観測由来の盤面(探索 sim を含む)では `observation_builder.build` を通らず
@@ -196,7 +196,7 @@ sim 内の自分の割り込み交代では、対応表の本物の自分の `ch
 テスト:
 - **到達不能テスト**: 観測のオブジェクトグラフを再帰的にたどり(`vars()`・list・tuple・dict・set、
   訪問済み集合で循環を回避)、本物の相手 `Player` の同一オブジェクトが見つからないこと。
-  探索 sim(観測の `copy(omniscient=True)`)と、相手が勝った局面・サイドの場が両側にある局面でも確認する。
+  探索 sim(観測の `copy()`)と、相手が勝った局面・サイドの場が両側にある局面でも確認する。
 - 観測の `battle.opponent(self)` が本物の相手ではなく、`team` が空であること。
 - `battle.get_team(battle.opponent(self))` で、判明済みの技・持ち物・種族が読めること。
 - 代役を各公開 API と `sim.step({self: ..., opponent: ...})` に渡せること。
@@ -318,8 +318,10 @@ sim 内の自分の割り込み交代では、対応表の本物の自分の `ch
 
 ### 未対応・既知の問題
 
-- 観測を `copy()`(omniscient=False)した sim では、`available_commands` が相手側に
-  action 時点の `last_available_commands` スナップショットを返すため、代役の瀕死交代を
-  `step` に渡すと `InvalidCommandError` になる(変更前からの挙動。`TreeSearchPlayer` は
-  omniscient=True なので影響なし)。
+- (解消済み)観測を `copy()` した sim で相手の瀕死交代を `step` に渡すと、`available_commands` が
+  相手側に古いスナップショットを返し `InvalidCommandError` になる問題があった。視点
+  (`observer_index`)と「相手の合法手をスナップショットで返すか」(`Battle._use_command_snapshot`、
+  観測の構築時に True)を分離し、`Battle.step()` が入力コマンドの検証を終えた後・ターン処理の前に
+  フラグを False に落とすことで解消した。あわせて `copy(omniscient=...)` を削除した
+  (探索 sim も視点を保持し、互換プロパティが正しく働く)。
 - 性能再計測(battle_copy_performance.md §2 の条件、poke-arena-local)とリーグ Elo 比較は未実施。

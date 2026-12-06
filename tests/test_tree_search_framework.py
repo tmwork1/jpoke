@@ -683,7 +683,7 @@ def test_内側plyへ引き継がれたswitch_phaseでも合法手が空にな�
     battle.player_states[player2].team[0].moves[0].revealed = True  # 相手の技を公開し合法手が空にならないようにする
 
     # 内側ply相当のsim（sim.step()完了直後、両アクティブ生存）を用意する。
-    sim = battle.copy(reseed=True, copy_logs=False, omniscient=True)
+    sim = battle.copy(reseed=True, copy_logs=False)
     sim.step({player1: Command.MOVE_0, player2: Command.MOVE_0})
     assert sim.judge_winner() is None
     assert sim.get_active(player1).alive and sim.get_active(player2).alive
