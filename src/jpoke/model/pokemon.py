@@ -168,6 +168,10 @@ class Pokemon:
         # 特性が変わっている場合は特性自体をリセットする
         if self.ability.base_name != self.base_ability:
             self.ability = Ability(self.base_ability)
+            # 観測で本来の特性が隠蔽されている（base_ability が空）場合、
+            # 復元される空の特性は「未公開」を表す（GameEffect の既定は revealed=True）
+            if not self.base_ability:
+                self.ability.revealed = False
         else:
             self.ability.reset_on_switch_out()
 

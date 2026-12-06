@@ -23,6 +23,9 @@ def _build_hidden_pokemon() -> Pokemon:
     mon.set_evs_at(0, 10)  # HP努力値
     return mon
 
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+
 
 def test_観測でcopy_logsFalse指定時に複製元のログが変更されない():
     """copy_logs=False で観測用コピーを作った後も、複製元 battle のログ内容が
@@ -148,6 +151,46 @@ def test_観測で相手のHP割合が維持される():
     assert abs(masked.hp / masked.max_hp - real_hp / real_max_hp) < 0.01
 
 
+def test_観測で相手のへんしん前の未公開技が隠蔽される():
+    """へんしん中でも、変身前の技リストに未公開の技が残らない。"""
+    from jpoke.enums import Command
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", move_names=["のしかかり", "ねむる"])],
+        team1=[Pokemon("メタモン", move_names=["へんしん", "はねる"])],
+    )
+    observer, opponent = battle.players
+    battle.step({
+        observer: Command.get_move_command(1),
+        opponent: Command.get_move_command(0),
+    })
+    mon = battle.actives[1]
+    assert mon.pre_transform_moves is not None  # 前提: へんしん中
+    assert [m.name for m in mon.pre_transform_moves] == ["へんしん", "はねる"]
+
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert [m.name for m in masked.pre_transform_moves] == ["へんしん"]
+    masked.reset_on_switch_out()
+    assert [m.name for m in masked.moves] == ["へんしん"]
+
+
+def test_観測で相手の公開済み特性はbase_abilityに残る():
+    """公開済みの特性は隠蔽せず、base_ability も本来の名前のまま。"""
+    battle = t.start_battle(
+        team0=[Pokemon("フシギダネ")],
+        team1=[_build_hidden_pokemon()],
+    )
+    observer, _ = battle.players
+    battle.actives[1].ability.revealed = True
+
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert masked.ability.name == "せいでんき"
+    assert masked.base_ability == "せいでんき"
+
+
 def test_観測で相手の性格と努力値が隠蔽される():
     """性格・努力値は常に非公開情報として無補正（まじめ・努力値0）に隠蔽される。"""
     battle = t.start_battle(
@@ -235,6 +278,36 @@ def test_観測で相手の非公開特性が隠蔽される():
     assert masked.ability.base_name == ""
 
 
+def test_観測で相手の非公開特性はbase_abilityからも隠蔽される():
+    """未公開特性の本来の名前は base_ability にも残らない。"""
+    battle = t.start_battle(
+        team0=[Pokemon("フシギダネ")],
+        team1=[_build_hidden_pokemon()],
+    )
+    observer, _ = battle.players
+
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert masked.base_ability == ""
+
+
+def test_観測で相手の非公開特性は交代リセット後も復元されない():
+    """観測側のシミュレーションで退場させても、本来の特性が戻らず未公開のまま。"""
+    battle = t.start_battle(
+        team0=[Pokemon("フシギダネ")],
+        team1=[_build_hidden_pokemon()],
+    )
+    observer, _ = battle.players
+
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+    masked.reset_on_switch_out()
+
+    assert masked.ability.name == ""
+    assert not masked.ability.revealed
+
+
 def test_観測は自分自身の情報を隠蔽しない():
     """build_observation は相手側のみを隠蔽し、observer 自身のチームは変化しない。"""
     battle = t.start_battle(
@@ -278,7 +351,3 @@ def test_観測済みの盤面でもcopy_logsが伝播する():
     # copy_logs=True（既定）: 観測済みの盤面からでも全履歴が引き継がれる
     obs_with_logs = obs.build_observation(observer)
     assert obs_with_logs.event_logger.logs == obs.event_logger.logs
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
