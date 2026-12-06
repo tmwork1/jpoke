@@ -83,10 +83,13 @@ class RegisteredHandler:
     registered_subject: Pokemon | int
 
     def __deepcopy__(self, memo):
+        # Handler は frozen dataclass で、内部の可変状態を持たない
+        # （func は関数、ignored_disable_reasons は frozenset、他はスカラー）。
+        # そのため deepcopy せず共有する（_reconstruct 経由の複製が高コストなため）。
         cls = self.__class__
         new = cls.__new__(cls)
         memo[id(self)] = new
-        return fast_copy(self, new, keys_to_deepcopy=["handler"])
+        return fast_copy(self, new)
 
     def update_reference(self, old: Battle, new: Battle):
         """Battleの複製後に、対応する新しい主体ポケモンを参照するように更新する。

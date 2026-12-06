@@ -1,10 +1,9 @@
 """状態異常ハンドラの単体テスト"""
 import enum
 
-import pytest
-
-import jpoke.core.battle as battle_module
-from jpoke.core.handler import Handler
+from jpoke.core.event_logger import EventLog
+from jpoke.core.handler import Handler, RegisteredHandler
+from jpoke.core.replay import RecordedCommand
 from jpoke.core.player import Player
 from jpoke.enums import Event, Interrupt
 from jpoke.model import Pokemon
@@ -27,7 +26,8 @@ def _is_shared_ok(obj) -> bool:
     if module.startswith("jpoke.data"):
         return True
     # Player（およびそのサブクラス）と Handler 定義はコピー間で共有する設計
-    if isinstance(obj, (Player, Handler)):
+    # EventLog / RecordedCommand は frozen で、ログの浅い複製により要素を共有する設計
+    if isinstance(obj, (Player, Handler, EventLog, RecordedCommand)):
         return True
     if callable(obj):
         return True
@@ -87,37 +87,57 @@ def _find_shared_mutables(old, new, path="battle", seen=None, findings=None):
                 )
     return findings
 
-
-def test_copy_logsFalseでdeepcopy中に例外が発生しても複製元のログが復元される():
-    """copy_logs=False の実装は deepcopy 実行前に複製元の event_logger/command_log を
-    一時的に空へ差し替え、完了後に finally で復元する。deepcopy 自体が例外を送出した
-    場合でも、finally によって複製元のログが元通り復元されることを確認する（r7-8回帰）。"""
-    old = t.start_battle(
+def _start_with_logs():
+    battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", move_names=["たいあたり"])],
         team1=[Pokemon("フシギダネ")],
         accuracy=100,
     )
-    t.run_move(old, 0)
-    orig_event_logger = old.event_logger
-    orig_command_log = old.command_log
-    orig_logs = list(old.event_logger.logs)
-    assert orig_logs
+    t.run_move(battle, 0)
+    return battle
 
-    def boom(*args, **kwargs):
-        raise RuntimeError("deepcopy failure (test)")
 
-    real_deepcopy = battle_module.deepcopy
-    battle_module.deepcopy = boom
-    try:
-        with pytest.raises(RuntimeError):
-            old.copy(copy_logs=False)
-    finally:
-        battle_module.deepcopy = real_deepcopy
+def test_RegisteredHandler_deepcopy後もhandlerは同一オブジェクト():
+    """RegisteredHandler の複製では frozen な Handler を共有し、主体だけ付け替える。"""
+    old = t.start_battle(
+        team0=[Pokemon("ピカチュウ", item_name="たべのこし")],
+        team1=[Pokemon("フシギダネ")],
+    )
+    new = old.copy()
 
-    # 複製元のログは同一オブジェクトのまま、内容も変わっていない
-    assert old.event_logger is orig_event_logger
-    assert old.command_log is orig_command_log
+    old_rh = old.events.handlers[Event.ON_TURN_END][0]
+    new_rh = new.events.handlers[Event.ON_TURN_END][0]
+    assert isinstance(new_rh, RegisteredHandler)
+    assert new_rh is not old_rh
+    assert new_rh.handler is old_rh.handler
+    assert new_rh.registered_subject is new.actives[0]
+
+
+def test_build_observation_decision_randomは共有されrandomは独立する():
+    """観測の構築では decision_random を本体と共有し、random は独立した複製になる。"""
+    battle = _start_with_logs()
+    observer = battle.players[0]
+
+    obs = battle.build_observation(observer)
+
+    assert obs.decision_random is battle.decision_random
+    assert obs.random is not battle.random
+    assert obs.random.getstate() == battle.random.getstate()
+
+
+def test_copy_logsFalseで複製元のログオブジェクトが差し替わらない():
+    """copy(copy_logs=False) は複製元のログを一時的にも差し替えない（同一性・内容とも不変）。"""
+    old = _start_with_logs()
+    orig_logger, orig_cmds = old.event_logger, old.command_log
+    orig_logs = list(orig_logger.logs)
+
+    new = old.copy(copy_logs=False)
+
+    assert old.event_logger is orig_logger
+    assert old.command_log is orig_cmds
     assert old.event_logger.logs == orig_logs
+    assert new.event_logger.logs == []
+    assert new.event_logger._next_seq == 0
 
 
 def test_copy_logsFalseで複製元のログが変更されずかつ複製先への書き込みが波及しない():
@@ -178,6 +198,77 @@ def test_copy_logsTrueで従来通りログの全履歴が引き継がれる():
     assert len(new.event_logger.logs) == len(old.event_logger.logs)
     assert new.event_logger is not old.event_logger
     assert new.event_logger.logs == old.event_logger.logs
+
+
+def test_copy_reseedで派生シードによる乱数系列になり元の乱数は消費されない():
+    """reseed=True は元のシードと派生回数から決まる系列を使い、元の乱数状態を進めない。"""
+    from random import Random
+
+    old = _start_with_logs()
+    state_before = old.random.getstate()
+    decision_before = old.decision_random.getstate()
+    count = old._reseed_count
+
+    new = old.copy(reseed=True)
+
+    expected_seed = hash((old.seed, count + 1)) & 0xFFFFFFFF
+    assert old._reseed_count == count + 1
+    assert new.seed == expected_seed
+    assert new.random.random() == Random(expected_seed).random()
+    assert (
+        new.decision_random.random()
+        == Random((expected_seed + 0x9E3779B9) & 0xFFFFFFFF).random()
+    )
+    assert old.random.getstate() == state_before
+    assert old.decision_random.getstate() == decision_before
+
+
+def test_copy_ログ追記が複製元に影響しない():
+    """copy() 後に複製先へログを追記しても複製元のログ・採番は変わらない。"""
+    old = _start_with_logs()
+    n_logs = len(old.event_logger.logs)
+    n_cmds = len(old.command_log)
+    next_seq = old.event_logger._next_seq
+
+    new = old.copy()
+    assert new.event_logger.logs is not old.event_logger.logs
+    assert new.command_log is not old.command_log
+    assert new.event_logger._next_seq == next_seq
+
+    t.run_move(new, 0)
+
+    assert len(new.event_logger.logs) > n_logs
+    assert len(old.event_logger.logs) == n_logs
+    assert old.event_logger._next_seq == next_seq
+    assert len(old.command_log) == n_cmds
+    # 複製元への追記も複製先に影響しない
+    t.run_move(old, 0)
+    assert len(old.event_logger.logs) > n_logs
+    assert len(new.event_logger.logs) > n_logs
+
+
+def test_copy_乱数が元と同じ系列を返しかつ独立している():
+    """copy() 後の random/decision_random は複製時点の状態から元と同じ系列を返し、
+    片方を進めても他方に影響しない。"""
+    old = _start_with_logs()
+    old.random.random()
+    old.random.gauss(0, 1)  # gauss_next を残した状態でも引き継がれる
+    old.decision_random.random()
+
+    new = old.copy()
+
+    assert new.random is not old.random
+    assert new.decision_random is not old.decision_random
+    assert new.random.getstate() == old.random.getstate()
+    assert new.decision_random.getstate() == old.decision_random.getstate()
+
+    seq_old = [old.random.random() for _ in range(5)]
+    # 元だけ進めても複製先は複製時点のまま
+    seq_new = [new.random.random() for _ in range(5)]
+    assert seq_new == seq_old
+    dseq_old = [old.decision_random.random() for _ in range(3)]
+    dseq_new = [new.decision_random.random() for _ in range(3)]
+    assert dseq_new == dseq_old
 
 
 def test_mon():
@@ -312,7 +403,3 @@ def test_木探索用の観測でswitchフェーズ中の相手コマンドがre
     assert captured["required_command_type"] == "move"
     assert captured["commands"]
     assert all(cmd.is_move for cmd in captured["commands"])
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])

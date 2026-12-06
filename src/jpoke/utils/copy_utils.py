@@ -6,18 +6,22 @@
 from copy import deepcopy
 
 
-def fast_copy(old, new, keys_to_deepcopy: list[str] | None = None):
+def fast_copy(old, new, keys_to_deepcopy: list[str] | None = None,
+              skip_keys: tuple[str, ...] | list[str] = ()):
     """指定されたkeyのみdeep copyし、それ以外はshallow copyする
 
     Args:
         old: コピー元オブジェクト
         new: コピー先オブジェクト
         keys_to_deepcopy: deep copyする属性名のリスト
+        skip_keys: コピーせず、コピー先へも設定しない属性名（呼び出し側が別途設定する）
 
     Returns:
         コピー先オブジェクト
     """
     for key, val in old.__dict__.items():
+        if key in skip_keys:
+            continue
         if keys_to_deepcopy and key in keys_to_deepcopy:
             setattr(new, key, deepcopy(val))
         else:
