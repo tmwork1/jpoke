@@ -51,6 +51,14 @@ class PlayerState:
             for move in mon.moves:
                 move.revealed = False
 
+    def reveal_sheet(self):
+        """チーム全員の特性・アイテム・技を公開状態にする（open sheet 制用）。"""
+        for mon in self.team:
+            mon.ability.revealed = True
+            mon.item.revealed = True
+            for move in mon.moves:
+                move.revealed = True
+
     def reset_turn_state(self):
         """ターン状態を初期化する。"""
         self.has_switched = False
