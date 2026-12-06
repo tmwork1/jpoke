@@ -176,10 +176,20 @@ def _mask_ability(battle: Battle, mon: Pokemon, is_active: bool):
         ＝ハンドラを持たない）インスタンスで登録し直すことで、
         EventManager の登録内容と mon.ability を一致させる。
     """
-    if (
-        not mon.ability.revealed
-        and len(mon.data.abilities) > 1
+    if len(mon.data.abilities) <= 1:
+        return
+
+    # 本来の特性（交代で戻る特性）も隠蔽する。現在の特性が本来の特性のまま公開済みの
+    # 場合だけ公開情報とみなす。特性が書き換わっている場合は本来の特性の公開状況を
+    # 追跡できないため、安全側に倒して隠蔽する。ここを隠さないと、観測側の
+    # シミュレーションで退場させたときに reset_on_switch_out() が本来の特性を復元してしまう。
+    if not (
+        mon.ability.base_name == mon.base_ability
+        and mon.ability.revealed
     ):
+        mon.base_ability = ""
+
+    if not mon.ability.revealed:
         if is_active:
             mon.ability.unregister_handlers(battle.events, mon)
         mon.ability = Ability()
@@ -232,6 +242,13 @@ def _mask_move(mon: Pokemon):
             OBSERVED_MOVE_INDEXES[mon][i] = new_index
 
     mon.moves = new_moves
+
+    # へんしん中は変身前の技リストが別に保持され、退場時に復元される。
+    # こちらにも未公開の技が残らないよう、公開済みの技だけに絞る。
+    if mon.pre_transform_moves is not None:
+        mon.pre_transform_moves = [
+            move for move in mon.pre_transform_moves if move.revealed
+        ]
 
 
 def _mask_command(battle: Battle, seat: int):
