@@ -1,5 +1,4 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING
 
 from jpoke.utils import fast_copy
 from jpoke.data.field import FIELDS

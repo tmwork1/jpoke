@@ -6,7 +6,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
-    from jpoke.core import Battle, Handler, Player
+    from jpoke.core import Battle, Handler
     from jpoke.model import Pokemon
 
 from jpoke.enums import DomainEvent, Event
