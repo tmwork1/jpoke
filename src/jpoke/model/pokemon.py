@@ -82,6 +82,8 @@ class Pokemon:
             `set_ivs()` / `set_evs()` を呼ぶ。
         """
         self.data: PokemonData = POKEDEX[name]
+        # 種族値は個体ごとに保持する（self.data は全個体・全 Battle で共有される図鑑データ）
+        self._base: list[int] = list(self.data.base)
         self.gender: Gender = gender
         self._nature: Nature = nature
         self._level: int = level
@@ -111,10 +113,12 @@ class Pokemon:
         self.volatiles: dict[VolatileName, Volatile] = {}
         self.boosts: dict[Stat, int] = {k: 0 for k in STATS}
         self.last_move: Move | None = None
-        # トップレベルで選択した技（ねごと等のネスト実行では更新されない、アンコール等用）。
-        self.selected_move: Move | None = None
-        # 最後にPPを消費した技（かなしばり・うらみ等用。複数形pp_consumed_movesとは別）。
-        self.pp_consumed_move: Move | None = None
+        # トップレベルで選択した技の名前（ねごと等のネスト実行では更新されない、いちゃもん等用）。
+        # Move オブジェクトの同一性はコピーで壊れやすいため技名で保持する。
+        self.selected_move_name: MoveName | None = None
+        # 最後にPPを消費した技の名前（かなしばり・うらみ等用。複数形pp_consumed_movesとは別）。
+        # 技スロットの Move は find_move(name) で解決する（コピーで同一性が壊れないよう名前で保持）。
+        self.pp_consumed_move_name: MoveName | None = None
 
         # スコープ付きメモリ。技・特性個別のフラグはここに保存し、
         # リセットはスコープ単位（turn: ターン開始 / switch: 登場時・退場時 / battle: リセットなし）
@@ -130,8 +134,8 @@ class Pokemon:
         memo[id(self)] = new
         fast_copy(self, new, keys_to_deepcopy=[
             'ability', 'item', 'moves', 'ailment', 'volatiles',
-            'last_move', 'selected_move', 'pp_consumed_move', 'memory',
-        ])
+            'last_move', 'memory',
+        ], memo=memo)
         return new
 
     # ── リセット ────────────────────────────────────────────────
@@ -156,8 +160,8 @@ class Pokemon:
         # 種族値ベースの値に再計算してリセットする（交代でリセットされる仕様）
         self.update_stats()
         self.last_move = None
-        self.selected_move = None
-        self.pp_consumed_move = None
+        self.selected_move_name = None
+        self.pp_consumed_move_name = None
         self.ability.activated_since_switch_in = False
 
         # 特性の状態をリセット
@@ -678,6 +682,7 @@ class Pokemon:
             return False
 
         self.data = POKEDEX[name]
+        self._base = list(self.data.base)
         self.update_stats(hp_policy)
 
         if set_default_ability:
@@ -747,7 +752,7 @@ class Pokemon:
         Returns:
             種族値のリスト
         """
-        return self.data.base
+        return self._base
 
     def set_base(self, base: list[int], hp_policy: HpPolicy = "keep_absolute"):
         """種族値を設定する。
@@ -758,8 +763,10 @@ class Pokemon:
 
         Note:
             種族値変更時にステータスを自動再計算する。
+            設定した種族値はこの個体だけに効き、図鑑データ（`self.data`）は変更しない。
+            フォルムチェンジ時は変更先フォルムの種族値で上書きされる。
         """
-        self.data.base = base
+        self._base = list(base)
         self.update_stats(hp_policy)
 
     @property
@@ -787,7 +794,8 @@ class Pokemon:
             for stat, value in ivs.items():
                 self._ivs[STATS.index(stat)] = value
         else:
-            self._ivs = ivs
+            # 呼び出し側のリストと別名にならないよう複製する
+            self._ivs = list(ivs)
         self.update_stats(hp_policy)
 
     @property
@@ -822,7 +830,8 @@ class Pokemon:
             for stat, value in evs.items():
                 self._evs[STATS.index(stat)] = value
         else:
-            self._evs = evs
+            # 呼び出し側のリストと別名にならないよう複製する
+            self._evs = list(evs)
         self.update_stats(hp_policy)
 
     @property
@@ -925,14 +934,14 @@ class Pokemon:
     def _recalc_stats(self):
         """レベル・種族値・個体値・努力値・性格から実数値を再計算する。"""
         self._stats[0] = calc_hp(
-            self._level, self.data.base[0],
+            self._level, self._base[0],
             self._ivs[0], chmp_to_legacy_effort(self._evs[0])
         )
 
         nc = NATURE_MODIFIER[self._nature]
         for i in range(1, 6):
             self._stats[i] = calc_stat(
-                self._level, self.data.base[i],
+                self._level, self._base[i],
                 self._ivs[i], chmp_to_legacy_effort(self._evs[i]), nc[i]
             )
 
@@ -949,10 +958,10 @@ class Pokemon:
             eff = chmp_to_legacy_effort(chmp)
             if idx == 0:
                 v = calc_hp(
-                    self._level, self.data.base[idx], self._ivs[idx], eff)
+                    self._level, self._base[idx], self._ivs[idx], eff)
             else:
                 v = calc_stat(
-                    self._level, self.data.base[idx], self._ivs[idx], eff, nc[idx])
+                    self._level, self._base[idx], self._ivs[idx], eff, nc[idx])
 
             if v == value:
                 self._evs[idx] = chmp
@@ -1107,6 +1116,28 @@ class Pokemon:
             見つかった場合はMoveオブジェクト、見つからなければNone
         """
         for mv in self.moves:
+            if mv.name == move_name:
+                return mv
+        return None
+
+    def find_move(self, move_name: MoveName | None) -> Move | None:
+        """技名から現在の技スロットの Move を解決する。
+
+        現在の技リストに無く、へんしん中で変身前の技リストに存在する場合はそちらを返す
+        （PP消費後にへんしんした場合に、消費した技のスロットを引けるようにするため）。
+
+        Args:
+            move_name: 技名（None の場合は None を返す）
+
+        Returns:
+            見つかった Move。技スロットに存在しない技（わるあがき等）は None
+        """
+        if move_name is None:
+            return None
+        mv = self.get_move(move_name)
+        if mv is not None:
+            return mv
+        for mv in self.pre_transform_moves or ():
             if mv.name == move_name:
                 return mv
         return None
@@ -1287,8 +1318,9 @@ class Pokemon:
             "ability": self.ability.name,
             "item": self.item.name,
             "moves": [move.name for move in self.moves],
-            "ivs": self._ivs,
-            "evs": self._evs,
+            # 内部リストと別名にならないよう複製する（スナップショットが後の変更で汚れるため）
+            "ivs": list(self._ivs),
+            "evs": list(self._evs),
             "tera_type": self.tera_type,
         }
 

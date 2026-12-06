@@ -131,7 +131,7 @@ def test_まねっこ_pp_consumed_moveはまねっこ自身になりアンコー
     pp_consumed_moveはコピーした技ではなくまねっこ自身のまま残る。
 
     これにより直後のアンコールは「コピーした技」ではなく「まねっこ自身」を
-    ロックする（アンコール_apply が参照する pp_consumed_move の食い違いを防ぐ回帰テスト）。
+    ロックする（アンコール_apply が参照する pp_consumed_move_name の食い違いを防ぐ回帰テスト）。
     """
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", move_names=["まねっこ"])],
@@ -143,7 +143,7 @@ def test_まねっこ_pp_consumed_moveはまねっこ自身になりアンコー
     t.run_move(battle, 1, 0)  # カビゴン: たいあたり（コピー対象を用意）
     t.run_move(battle, 0)  # ピカチュウ: まねっこ（たいあたりをコピー）
 
-    assert mon.pp_consumed_move.name == "まねっこ"
+    assert mon.pp_consumed_move_name == "まねっこ"
 
     t.run_move(battle, 1, 1)  # カビゴン: アンコール → まねっこ自身をロックするはず
     assert mon.has_volatile("アンコール")

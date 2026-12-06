@@ -37,6 +37,16 @@ def test_add_pokemonでivsをdict指定すると指定ステータスのみ反�
     assert mon.ivs == [31, 31, 31, 0, 31, 31]
 
 
+def test_to_dictのivsとevsは内部リストと別名にならない():
+    mon = Pokemon("ピカチュウ")
+    data = mon.to_dict()
+    mon.set_ivs({"atk": 0})
+    mon.set_evs({"spe": 32})
+
+    assert data["ivs"] == [31] * 6
+    assert data["evs"] == [0] * 6
+
+
 def test_ステータス実数値設定_set_statsで6項目に満たない辞書を渡すと他のステータスは変化しない():
     mon = Pokemon("ピカチュウ")
     ref = Pokemon("ピカチュウ")
@@ -107,6 +117,15 @@ def test_個体値_set_ivsでdict指定後にステータスが再計算され�
     assert mon.stats["atk"] < atk_before
 
 
+def test_個体値_set_ivsでlist指定しても渡したリストと別名にならない():
+    mon = Pokemon("ピカチュウ")
+    ivs = [31, 31, 31, 31, 31, 0]
+    mon.set_ivs(ivs)
+    ivs[0] = 0
+
+    assert mon.ivs == [31, 31, 31, 31, 31, 0]
+
+
 def test_個体値_set_ivsでlist指定すると全体を置き換える():
     mon = Pokemon("ピカチュウ")
 
@@ -162,6 +181,15 @@ def test_努力値_set_evsでdict指定すると指定ステータスのみ更�
     mon.set_evs({"hp": 32, "def": 10})
 
     assert mon.evs == [32, 2, 10, 4, 5, 6]
+
+
+def test_努力値_set_evsでlist指定しても渡したリストと別名にならない():
+    mon = Pokemon("ピカチュウ")
+    evs = [0, 32, 0, 0, 0, 32]
+    mon.set_evs(evs)
+    evs[0] = 32
+
+    assert mon.evs == [0, 32, 0, 0, 0, 32]
 
 
 def test_努力値_set_evsで設定と取得():
@@ -221,3 +249,25 @@ def test_努力値_未ダメージ状態でset_evsしてもhpは満タンのま�
 )
 def test_努力値変換_チャンピオンズからSV(effort_chmp: int, effort_sv: int):
     assert chmp_to_legacy_effort(effort_chmp) == effort_sv
+
+
+def test_種族値_set_baseは図鑑データと他インスタンスに影響しない():
+    mon = Pokemon("ピカチュウ")
+    other = Pokemon("ピカチュウ")
+    original_base = list(other.base)
+    original_spe = other.stats["spe"]
+
+    mon.set_base([100, 100, 100, 100, 100, 100])
+
+    assert mon.base == [100] * 6
+    assert mon.stats["spe"] != original_spe
+    assert other.base == original_base
+    assert Pokemon("ピカチュウ").base == original_base
+
+
+def test_種族値_set_form後は変更先フォルムの種族値になる():
+    mon = Pokemon("ヨワシ(たんどく)")
+    mon.set_base([100, 100, 100, 100, 100, 100])
+    mon.set_form("ヨワシ(むれ)")
+
+    assert mon.base == Pokemon("ヨワシ(むれ)").base

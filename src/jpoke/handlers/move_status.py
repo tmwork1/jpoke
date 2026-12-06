@@ -276,23 +276,24 @@ def アンコール_apply(battle: Battle, ctx: AttackContext, value: Any) -> Han
     ロックする対象は仕様（.internal/spec/moves/アンコール.md）の「最後にPPを消費した技」。
     ねごとのサブ技（PP消費0）ではなくねごと自身が対象になる。
     """
-    move = ctx.defender.pp_consumed_move
+    move_name = ctx.defender.pp_consumed_move_name
     return apply_volatile_to_defender(
-        battle, ctx, value, volatile="アンコール", count=3, move_name=move.name
+        battle, ctx, value, volatile="アンコール", count=3, move_name=move_name
     )
 
 
 def アンコール_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """アンコールの失敗条件を判定する。
 
-    - 相手がPPを消費する行動をしていない（pp_consumed_move が None）場合は失敗する
+    - 相手がPPを消費する行動をしていない（pp_consumed_move_name が None）場合は失敗する
     - 相手が最後にPPを消費した技（ねごと等でサブ技を実行した場合はねごと自身）が
       non_encore ラベルを持つ場合は失敗する
     - PP消費後に失敗した技（ねむり状態でないのに使ったねごと等）も
       「最後にPPを消費した技」として判定の対象になる
     """
-    move = ctx.defender.pp_consumed_move
-    if not move or move.has_flag("non_encore"):
+    from jpoke.model import Move
+    move_name = ctx.defender.pp_consumed_move_name
+    if not move_name or Move(move_name).has_flag("non_encore"):
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
             payload=FailureLogPayload(move=ctx.move.name, display_reason="アンコール失敗")
@@ -338,9 +339,9 @@ def いちゃもん_apply(battle: Battle, ctx: AttackContext, value: Any) -> Han
     相手が場に出てから技を使用していない場合でも付与自体は成功する
     （その場合は move_name="" となり、実質的に禁止技は発生しない）。
     """
-    move = ctx.defender.selected_move
+    move_name = ctx.defender.selected_move_name
     return apply_volatile_to_defender(
-        battle, ctx, value, volatile="いちゃもん", move_name=move.name if move else ""
+        battle, ctx, value, volatile="いちゃもん", move_name=move_name or ""
     )
 
 
@@ -507,11 +508,12 @@ def うらみ_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> Handl
     仕様（.internal/spec/moves/うらみ.md）の「最後にPPを消費した技」を対象とするため、
     ねごとのサブ技（PP消費0）ではなくねごと自身が対象になる。
     以下のいずれかに該当する場合は失敗する。
-    - 相手がPPを消費する行動をしていない（pp_consumed_move が None）
+    - 相手がPPを消費する行動をしていない（pp_consumed_move_name が None）
     - 相手が最後にPPを消費した技が「わるあがき」（PPが概念上無限で対象にならない）
     - 相手が最後にPPを消費した技のPPがすでに0（他の効果で0まで減っていた場合）
     """
-    move = ctx.defender.pp_consumed_move
+    defender = ctx.defender
+    move = defender.find_move(defender.pp_consumed_move_name)
     if move is None or move.name == "わるあがき" or move.pp <= 0:
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
@@ -530,7 +532,7 @@ def うらみ_deplete_pp(battle: Battle, ctx: AttackContext, value: Any) -> Hand
     PPが0になったときは発動する」）。
     """
     defender = ctx.defender
-    move = defender.pp_consumed_move
+    move = defender.find_move(defender.pp_consumed_move_name)
     move.modify_pp(-4)
     battle.events.emit(
         Event.ON_PP_CONSUMED,
@@ -697,22 +699,22 @@ def かなしばり_apply(battle: Battle, ctx: AttackContext, value: Any) -> Han
     封じる対象は仕様（.internal/spec/moves/かなしばり.md）の「相手が最後にPPを消費した技」。
     ねごとのサブ技（PP消費0）ではなくねごと自身が封じられる。
     """
-    move = ctx.defender.pp_consumed_move
+    move_name = ctx.defender.pp_consumed_move_name
     return apply_volatile_to_defender(
-        battle, ctx, value, volatile="かなしばり", count=4, move_name=move.name
+        battle, ctx, value, volatile="かなしばり", count=4, move_name=move_name
     )
 
 
 def かなしばり_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """かなしばりの失敗条件を判定する。
 
-    - 相手がPPを消費する行動をしていない（pp_consumed_move が None）場合は失敗する
+    - 相手がPPを消費する行動をしていない（pp_consumed_move_name が None）場合は失敗する
     - わるあがきに対して使うと失敗する
     """
-    move = ctx.defender.pp_consumed_move
+    move_name = ctx.defender.pp_consumed_move_name
     if (
-        not move
-        or move.name == "わるあがき"
+        not move_name
+        or move_name == "わるあがき"
     ):
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
@@ -979,15 +981,16 @@ def さいはい_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> Ha
     """さいはいの失敗条件を判定する。
 
     仕様（.internal/spec/moves/さいはい.md「技の仕様」）では対象は「直近のPPを消費した行動」の技
-    であるため、pp_consumed_move を参照する（ねごとのサブ技はPPを消費しないため対象に
+    であるため、pp_consumed_move_name を参照する（ねごとのサブ技はPPを消費しないため対象に
     ならず、ねごと自身が対象となり指示不可技として失敗する）。
-    - 相手が場に出てからPPを消費する行動を一度もしていない（pp_consumed_move が None）
+    - 相手が場に出てからPPを消費する行動を一度もしていない（pp_consumed_move_name が None）
       場合は失敗する
     - 相手が最後にPPを消費した技が指示できない技（_INSTRUCT_BLOCKED_MOVES）の場合は失敗する
     - 相手が最後にPPを消費した技のPPがすでに0の場合は失敗する
       （0のまま battle.run_move に渡すと わるあがき に自動置換されてしまうため、ここで弾く）
     """
-    move = ctx.defender.pp_consumed_move
+    defender = ctx.defender
+    move = defender.find_move(defender.pp_consumed_move_name)
     if move is None or move.name in _INSTRUCT_BLOCKED_MOVES or move.pp <= 0:
         battle.add_event_log(
             ctx.attacker, LogCode.MOVE_FAILED,
@@ -1008,13 +1011,13 @@ def さいはい_instruct(battle: Battle, ctx: AttackContext, value: Any) -> Han
     イベントマネージャーに登録されたままになる。登録されたままだと、指示された技の実行中にも
     さいはいの使用者（ctx.attacker）に対してこれらのイベントが発火し、さいはい_can_apply が
     無関係な技（指示された技自身）に対して誤って再評価されてしまう
-    （この時点で ctx.attacker.pp_consumed_move はすでにさいはい自身に更新済みのため、
+    （この時点で ctx.attacker.pp_consumed_move_name はすでにさいはい自身に更新済みのため、
     「さいはいはさいはいを指示できない」という自己参照チェックに誤って引っかかり、
     指示した技のPPだけ消費されて不発になってしまう）。これを避けるため、
     指示された技の実行中はさいはい自身の ON_BEFORE_APPLY_MOVE / ON_STATUS_HIT ハンドラを
     一時的に解除する（ねごと_select_and_execute と同じパターン）。
     """
-    move = ctx.defender.pp_consumed_move
+    move = ctx.defender.find_move(ctx.defender.pp_consumed_move_name)
     suppressed_events = (Event.ON_BEFORE_APPLY_MOVE, Event.ON_STATUS_HIT)
     handlers_data = ctx.move.data.handlers
     for event in suppressed_events:
@@ -1708,8 +1711,8 @@ def テクスチャー2_取得_変更候補タイプ(attacker: Pokemon, defender
     かつ自分が現在持っていないタイプ）の一覧を返す。
 
     「相手が直前に使った技」は、ねごと等のサブ技実行も含めて実際に発動した
-    技を参照すべきため last_move を使う（selected_move はトップレベルの
-    選択技のみ、pp_consumed_move はPP消費を伴わないと更新されないため
+    技を参照すべきため last_move を使う（selected_move_name はトップレベルの
+    選択技のみ、pp_consumed_move_name はPP消費を伴わないと更新されないため
     いずれも不適）。
     """
     if defender.last_move is None:

@@ -282,7 +282,7 @@ def test_ねごと_選ばれた技が実行されダメージを与える():
 
 
 def test_ねごと_選択技と実行技が区別される():
-    """ねごと: selected_move はねごと自身、last_move はサブ技になる
+    """ねごと: selected_move_name はねごと自身、last_move はサブ技になる
 
     アンコール等「選択した技」を参照すべき効果のための区別を検証する回帰テスト。
     候補技をたいあたりのみにすることで選択結果を決定的にしている。
@@ -297,7 +297,7 @@ def test_ねごと_選択技と実行技が区別される():
 
     t.run_move(battle, 0, 0)  # ピカチュウ: ねごと（候補はたいあたりのみ）
 
-    assert mon.selected_move.name == "ねごと"
+    assert mon.selected_move_name == "ねごと"
     assert mon.last_move.name == "たいあたり"
 
 
