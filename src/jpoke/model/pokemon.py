@@ -4,6 +4,7 @@
 ランク変化など、バトル中のポケモンの全状態を管理します。
 """
 from __future__ import annotations
+from copy import copy
 from typing import TYPE_CHECKING, Any, Literal
 if TYPE_CHECKING:
     from jpoke.data.models import PokemonData
@@ -760,8 +761,12 @@ class Pokemon:
 
         Note:
             種族値変更時にステータスを自動再計算する。
+            `self.data` は全個体・全 Battle で共有されるグローバルな図鑑データのため、
+            直接書き換えず、この個体専用の浅い複製に差し替えてから変更する。
+            フォルムチェンジ等で `self.data` が付け替わると、設定した種族値は破棄される。
         """
-        self.data.base = base
+        self.data = copy(self.data)
+        self.data.base = list(base)
         self.update_stats(hp_policy)
 
     @property
@@ -789,7 +794,8 @@ class Pokemon:
             for stat, value in ivs.items():
                 self._ivs[STATS.index(stat)] = value
         else:
-            self._ivs = ivs
+            # 呼び出し側のリストと別名にならないよう複製する
+            self._ivs = list(ivs)
         self.update_stats(hp_policy)
 
     @property
@@ -824,7 +830,8 @@ class Pokemon:
             for stat, value in evs.items():
                 self._evs[STATS.index(stat)] = value
         else:
-            self._evs = evs
+            # 呼び出し側のリストと別名にならないよう複製する
+            self._evs = list(evs)
         self.update_stats(hp_policy)
 
     @property
@@ -1311,8 +1318,9 @@ class Pokemon:
             "ability": self.ability.name,
             "item": self.item.name,
             "moves": [move.name for move in self.moves],
-            "ivs": self._ivs,
-            "evs": self._evs,
+            # 内部リストと別名にならないよう複製する（スナップショットが後の変更で汚れるため）
+            "ivs": list(self._ivs),
+            "evs": list(self._evs),
             "tera_type": self.tera_type,
         }
 
