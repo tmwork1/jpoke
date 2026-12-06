@@ -263,3 +263,11 @@ def test_種族値_set_baseは図鑑データと他インスタンスに影響�
     assert mon.stats["spe"] != original_spe
     assert other.base == original_base
     assert Pokemon("ピカチュウ").base == original_base
+
+
+def test_種族値_set_form後は変更先フォルムの種族値になる():
+    mon = Pokemon("ヨワシ(たんどく)")
+    mon.set_base([100, 100, 100, 100, 100, 100])
+    mon.set_form("ヨワシ(むれ)")
+
+    assert mon.base == Pokemon("ヨワシ(むれ)").base

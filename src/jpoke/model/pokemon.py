@@ -4,7 +4,6 @@
 ランク変化など、バトル中のポケモンの全状態を管理します。
 """
 from __future__ import annotations
-from copy import copy
 from typing import TYPE_CHECKING, Any, Literal
 if TYPE_CHECKING:
     from jpoke.data.models import PokemonData
@@ -83,6 +82,8 @@ class Pokemon:
             `set_ivs()` / `set_evs()` を呼ぶ。
         """
         self.data: PokemonData = POKEDEX[name]
+        # 種族値は個体ごとに保持する（self.data は全個体・全 Battle で共有される図鑑データ）
+        self._base: list[int] = list(self.data.base)
         self.gender: Gender = gender
         self._nature: Nature = nature
         self._level: int = level
@@ -681,6 +682,7 @@ class Pokemon:
             return False
 
         self.data = POKEDEX[name]
+        self._base = list(self.data.base)
         self.update_stats(hp_policy)
 
         if set_default_ability:
@@ -750,7 +752,7 @@ class Pokemon:
         Returns:
             種族値のリスト
         """
-        return self.data.base
+        return self._base
 
     def set_base(self, base: list[int], hp_policy: HpPolicy = "keep_absolute"):
         """種族値を設定する。
@@ -761,12 +763,10 @@ class Pokemon:
 
         Note:
             種族値変更時にステータスを自動再計算する。
-            `self.data` は全個体・全 Battle で共有されるグローバルな図鑑データのため、
-            直接書き換えず、この個体専用の浅い複製に差し替えてから変更する。
-            フォルムチェンジ等で `self.data` が付け替わると、設定した種族値は破棄される。
+            設定した種族値はこの個体だけに効き、図鑑データ（`self.data`）は変更しない。
+            フォルムチェンジ時は変更先フォルムの種族値で上書きされる。
         """
-        self.data = copy(self.data)
-        self.data.base = list(base)
+        self._base = list(base)
         self.update_stats(hp_policy)
 
     @property
@@ -934,14 +934,14 @@ class Pokemon:
     def _recalc_stats(self):
         """レベル・種族値・個体値・努力値・性格から実数値を再計算する。"""
         self._stats[0] = calc_hp(
-            self._level, self.data.base[0],
+            self._level, self._base[0],
             self._ivs[0], chmp_to_legacy_effort(self._evs[0])
         )
 
         nc = NATURE_MODIFIER[self._nature]
         for i in range(1, 6):
             self._stats[i] = calc_stat(
-                self._level, self.data.base[i],
+                self._level, self._base[i],
                 self._ivs[i], chmp_to_legacy_effort(self._evs[i]), nc[i]
             )
 
@@ -958,10 +958,10 @@ class Pokemon:
             eff = chmp_to_legacy_effort(chmp)
             if idx == 0:
                 v = calc_hp(
-                    self._level, self.data.base[idx], self._ivs[idx], eff)
+                    self._level, self._base[idx], self._ivs[idx], eff)
             else:
                 v = calc_stat(
-                    self._level, self.data.base[idx], self._ivs[idx], eff, nc[idx])
+                    self._level, self._base[idx], self._ivs[idx], eff, nc[idx])
 
             if v == value:
                 self._evs[idx] = chmp

@@ -3065,7 +3065,7 @@ def ふくろだたき_calc_power(battle: Battle, ctx: AttackContext, value: Any
     if mon.name in (WISHIWASHI_SOLO, WISHIWASHI_SCHOOL):
         base_atk = POKEDEX[WISHIWASHI_SOLO].base[1]
     else:
-        base_atk = mon.data.base[1]
+        base_atk = mon.base[1]
     power = base_atk // 10 + 5
     return HandlerReturn(value=power)
 
