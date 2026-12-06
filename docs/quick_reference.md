@@ -439,14 +439,15 @@ opponent.team                  # 空（代役は情報を持たない）
 battle.get_team(opponent)      # 判明済みの情報はこちらで読む
 ```
 
-`Player.make_opponent_stub(username)` を上書きすると、探索のシミュレーション内で
+`Player.make_opponent_stub()` を上書きすると、探索のシミュレーション内で
 相手の割り込み交代（瀕死交代・とんぼがえり等）を決める相手モデルを差し込める。既定は
-合法手の先頭を選ぶ素の `Player` を返す。
+合法手の先頭を選ぶ素の `Player` を返す。代役の `username` はエンジンが本物の相手の名前で
+上書きする。
 
 ```python
 class MyPlayer(TreeSearchPlayer):
-    def make_opponent_stub(self, username: str) -> Player:
-        return MyOpponentModel(username)  # 割り込み交代の選び方を自前のモデルにする
+    def make_opponent_stub(self) -> Player:
+        return MyOpponentModel()  # 割り込み交代の選び方を自前のモデルにする
 ```
 
 `TreeSearchPlayer` を使わずに独自の探索を書く場合は注意が必要。シミュレーション内で

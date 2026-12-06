@@ -102,8 +102,8 @@ def _faint_foe_in_sim(battle: Battle, me: Player):
 class _StubSpy(Player):
     """呼び出し時の盤面を記録し、`pick` で選び方を変えられる代役。"""
 
-    def __init__(self, username: str, pick=lambda commands: commands[0], mutate=None):
-        super().__init__(username)
+    def __init__(self, pick=lambda commands: commands[0], mutate=None):
+        super().__init__()
         self.pick = pick
         self.mutate = mutate
         self.calls: list[Battle] = []
@@ -122,8 +122,8 @@ class _StubInjectingPlayer(Player):
         self.stub_kwargs = stub_kwargs
         self.stubs: list[_StubSpy] = []
 
-    def make_opponent_stub(self, username: str) -> Player:
-        stub = _StubSpy(username, **self.stub_kwargs)
+    def make_opponent_stub(self) -> Player:
+        stub = _StubSpy(**self.stub_kwargs)
         self.stubs.append(stub)
         return stub
 
@@ -167,10 +167,9 @@ def test_from_observation_Battle_copyで引き継がれる():
     assert battle.copy(omniscient=True).from_observation is True
 
 
-def test_make_opponent_stub_既定はusernameを引き継いだ素のPlayerでteamは空():
-    stub = Player("self").make_opponent_stub("foe")
+def test_make_opponent_stub_既定は素のPlayerでteamは空():
+    stub = Player("self").make_opponent_stub()
     assert type(stub) is Player
-    assert stub.username == "foe"
     assert stub.team == []
 
 

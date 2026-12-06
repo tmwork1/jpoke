@@ -83,7 +83,7 @@ class MyPlayer(Player):
 なお、`choose_command()` が受け取る `battle` は観測で、`battle.opponent(self)` は相手本人ではなく
 情報を持たない代役の `Player`（`.team` は空）である。相手の判明済みの情報は
 `battle.get_team(battle.opponent(self))` で読む。探索中の相手の割り込み交代を決める相手モデルは、
-`Player.make_opponent_stub(username)` を上書きして差し込める（詳細は
+`Player.make_opponent_stub()` を上書きして差し込める（詳細は
 [クイックリファレンス](quick_reference.md)）。独自の探索を書く場合は、シミュレーション内で
 自分の `choose_command()` が再入されるため再入ガードが必要になる。
 

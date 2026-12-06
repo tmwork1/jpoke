@@ -55,7 +55,9 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
     seat = battle.index_of(observer)
     stub = battle._opponent_stubs.get(seat)
     if stub is None:
-        stub = observer.make_opponent_stub(opponent.username)
+        stub = observer.make_opponent_stub()
+        # 名前は公開情報なので、観測の表示・ログ用に本物の相手の名前を引き継ぐ
+        stub.username = opponent.username
         battle._opponent_stubs[seat] = stub
 
     # Battle インスタンスをコピーして、相手プレイヤーの情報を隠蔽する
