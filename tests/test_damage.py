@@ -5,6 +5,36 @@ from jpoke import Pokemon
 
 from . import test_utils as t
 
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+
+
+def test_五捨五超入_ちょうど0点5は切り捨てる():
+    from jpoke.utils.math import round_half_down, round_half_up
+
+    assert round_half_down(2.5) == 2
+    assert round_half_down(2.5000001) == 3
+    assert round_half_up(2.5) == 3
+    assert round_half_up(2.4999999) == 2
+
+
+def test_固定小数点補正_float補正値は従来どおりfloat経由で丸める():
+    """ハンドラが float の補正値を返した場合も round_half_down と同じ結果になる"""
+    from jpoke.utils.math import apply_modifier_half_down, round_half_down
+
+    for value in (1, 50, 99, 123, 777):
+        modifier = 4096 * 1.2
+        assert apply_modifier_half_down(value, modifier) == round_half_down(value * modifier / 4096)
+
+
+def test_固定小数点補正_整数演算が五捨五超入の丸めと一致する():
+    """apply_modifier_half_down の整数演算経路が round_half_down(value * modifier / 4096) と一致する"""
+    from jpoke.utils.math import apply_modifier_half_down, round_half_down
+
+    for value in range(0, 1000, 3):
+        for modifier in range(0, 8193, 61):
+            assert apply_modifier_half_down(value, modifier) == round_half_down(value * modifier / 4096)
+
 
 def test_急所_ダメージ倍率():
     """急所ダメージが1.5倍になることを確認"""
@@ -207,7 +237,3 @@ def test_防御側タイプ相性補正計算(defender_name: str, move: str, exp
     )
     t.run_move(battle, 0)
     assert battle.damage_calculator.def_type_modifier == expected
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
