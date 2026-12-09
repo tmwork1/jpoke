@@ -1,6 +1,5 @@
 from typing import Literal
 
-from jpoke.utils import fast_copy
 from jpoke.data.item import ITEMS
 from jpoke.data.models import ItemData
 from jpoke.types import PokemonName, MoveName, ItemName
@@ -26,13 +25,6 @@ class Item(GameEffect):
         self.data: ItemData  # type hint
         self.count: int = 0
         self.move_name: MoveName | Literal[""] = ""
-
-    def __deepcopy__(self, memo):
-        """アイテムオブジェクトのディープコピーを作成する。"""
-        cls = self.__class__
-        new = cls.__new__(cls)
-        memo[id(self)] = new
-        return fast_copy(self, new)
 
     def reset_on_switch_out(self):
         """ベンチに戻ったときのリセット処理。

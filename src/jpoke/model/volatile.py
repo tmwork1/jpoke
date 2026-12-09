@@ -4,7 +4,6 @@ if TYPE_CHECKING:
     from jpoke.data.volatile import VolatileData
 
 from jpoke.types import VolatileName, MoveName
-from jpoke.utils import fast_copy
 from jpoke.data.volatile import VOLATILES
 
 from .effect import GameEffect
@@ -46,12 +45,6 @@ class Volatile(GameEffect):
         self.bind_damage_ratio: float = bind_damage_ratio  # バインドのダメージ比率
 
         self.data: VolatileData  # type hint
-
-    def __deepcopy__(self, memo):
-        cls = self.__class__
-        new = cls.__new__(cls)
-        memo[id(self)] = new
-        return fast_copy(self, new)
 
     def tick(self):
         """揮発性状態のターン経過処理を行う"""
