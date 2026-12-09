@@ -38,6 +38,14 @@ class Player:
         依存関係が単純になる。
     """
 
+    # 方策（choose_command()/choose_selection()）に渡す観測へ、対戦開始からの
+    # ログ（event_logger/command_log）を引き継ぐかどうか。観測の構築は
+    # 方策呼び出しのたびに行われ、ログの複製はターン数に比例して重くなるため、
+    # 方策が観測のログ（get_logs() 等）を参照しないサブクラスでは False にすると
+    # 対戦を高速化できる（False の場合、観測のログは空になる）。
+    # ゲーム進行自体はログ履歴に依存しないので、対戦結果は変わらない。
+    observation_copy_logs: bool = True
+
     def __init__(self, username: str = ""):
         """Playerインスタンスを初期化する。
 

@@ -154,7 +154,8 @@ class TurnController:
     def _run_selection(self):
         with self.battle.phase_context("selection"):
             for index, player in enumerate(self.battle.players):
-                observed = self.battle.build_observation(player)
+                observed = self.battle.build_observation(
+                    player, copy_logs=player.observation_copy_logs)
                 indexes = player.choose_selection(observed)
                 self.battle.state(index).selected_indexes = indexes
 

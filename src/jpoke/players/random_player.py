@@ -23,6 +23,15 @@ class RandomPlayer(RandomSelectionMixin, Player):
     `RandomSelectionMixin` によってランダムに選ぶ。
     """
 
+    @property
+    def observation_copy_logs(self) -> bool:  # type: ignore[override]
+        """観測にログを引き継ぐか（`Player.observation_copy_logs` 参照）。
+
+        既定の `choose_command()` はログを参照しないため、引き継がずに高速化する。
+        `choose_command()` を上書きしたサブクラスはログを参照しうるため、従来どおり引き継ぐ。
+        """
+        return type(self).choose_command is not RandomPlayer.choose_command
+
     def choose_command(self, battle: Battle) -> Command:
         """利用可能なコマンドから `battle.decision_random` でランダムに1つ選ぶ。"""
         return battle.decision_random.choice(battle.available_commands(self))

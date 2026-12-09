@@ -21,3 +21,4 @@ jpoke 本体の不具合のうち、即時修正せずに記録しておくも�
 | 3 | [bug03_masked_ability_item_placeholder_revealed_true.md](bug03_masked_ability_item_placeholder_revealed_true.md) | マスキング後、特性/持ち物候補が2種以上ある種の未公開プレースホルダが `revealed=True` になる(`GameEffect` 既定値の持ち越し) | 修正済み(`feature/fix-bugs-02-03`) |
 | 4 | [bug04_opponent_nested_search_in_sim_faint_switch.md](bug04_opponent_nested_search_in_sim_faint_switch.md) | 探索sim内で相手の瀕死交代が相手のフル探索を入れ子起動(`_searching` が探索主体のみ)。depth1リーグでCPU約21%を消費 | 修正済み(`feature/bug04-opponent-stub`) |
 | 5 | [bug05_megaevol_command_duplicated.md](bug05_megaevol_command_duplicated.md) | メガシンカ可能な局面で `available_action_commands` に `MEGAEVOL_k` が2回入る(`command_manager` の `_can_use_megaevol` 分岐とメガストーンのハンドラ `mega_modify_command_options` の二重追加) | 修正済み |
+| 6 | [bug06_damage_roll_float_error.md](bug06_damage_roll_float_error.md) | 16段階乱数を `int(max_damage * (0.85+0.01*i))` の float で計算しており、誤差で1小さい段階がある(例: 100×91% が 90、1〜1999 で54通り) | 未修正 |

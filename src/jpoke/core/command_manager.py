@@ -214,7 +214,7 @@ class CommandManager:
             commands: dict[int, Command] = {}
             for i in seats:
                 ply = battle.players[i]
-                sim = battle.build_observation(ply)
+                sim = battle.build_observation(ply, copy_logs=ply.observation_copy_logs)
                 commands[i] = ply.choose_command(sim)
                 if phase == "switch":
                     # "action" は Battle.step() 側で既に記録済みのため、ここでは

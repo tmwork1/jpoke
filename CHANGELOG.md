@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- `Player.observation_copy_logs` — 方策に渡す観測へ対戦ログを引き継ぐかどうかの宣言。
+  ログを参照しない方策では False にすると観測の構築が軽くなる（既定は True で従来どおり）。
+  `RandomPlayer` / `MaxDamagePlayer` は `choose_command()` が既定実装のままなら False
+
+### Performance
+
+- ダメージ計算の丸めから `Decimal` を撤去し、固定小数点補正を整数演算化
+  （`calc_damages` 約2.5倍。結果は従来と完全一致）
+- `Battle.copy()` / `build_observation()` の内部複製処理（`fast_copy` / `recursive_copy` /
+  deepcopy）に不変値・素の dict/list の高速経路を追加
+
 ## [0.7.0] - 2026-12-09
 
 ### Added

@@ -13,7 +13,7 @@ from jpoke.enums import Event
 from jpoke.types import Stat
 from jpoke.utils import fast_copy
 from jpoke.data.type_chart import TYPE_MODIFIER
-from jpoke.utils.math import round_half_down
+from jpoke.utils.math import apply_modifier_half_down, round_half_down
 
 from .context import AttackContext
 
@@ -124,45 +124,49 @@ class DamageCalculator:
 
         # タイプ一致補正
         self.atk_type_modifier = self._calc_atk_type_modifier(ctx)
-        r_atk_type = self.atk_type_modifier / 4096
 
         # タイプ相性補正
         self.def_type_modifier = self.calc_def_type_modifier(ctx)
-        r_def_type = self.def_type_modifier / 4096
 
         # やけど補正（タイプ相性の後、ダメージ補正の前）
         self.burn_modifier = self._events.emit(Event.ON_CALC_BURN_MODIFIER, ctx, 4096)
-        r_burn = self.burn_modifier / 4096
 
         # ダメージ補正
         self.damage_modifier = self._events.emit(Event.ON_CALC_DAMAGE_MODIFIER, ctx, 4096)
-        r_damage = self.damage_modifier / 4096
 
         # まもる貫通系補正（Z技、ダイマックス技等）
         self.protect_modifier = self._events.emit(Event.ON_CALC_PROTECT_MODIFIER, ctx, 4096)
-        r_protect = self.protect_modifier / 4096
+
+        m_atk_type = self.atk_type_modifier
+        m_def_type = self.def_type_modifier
+        m_burn = self.burn_modifier
+        m_damage = self.damage_modifier
+        m_protect = self.protect_modifier
+        # 最低ダメージ補償の対象か（タイプ相性・ダメージ補正のどちらかが0なら0ダメージのまま）
+        floor_one = m_def_type * m_damage > 0
 
         damages = [0]*16
         for i in range(16):
             # 乱数 85~100%
-            damages[i] = int(max_damage * (0.85+0.01*i))
+            d = int(max_damage * (0.85+0.01*i))
 
             # タイプ補正
-            damages[i] = round_half_down(damages[i] * r_atk_type)
-            damages[i] = round_half_down(damages[i] * r_def_type)
+            d = apply_modifier_half_down(d, m_atk_type)
+            d = apply_modifier_half_down(d, m_def_type)
 
             # やけど補正
-            damages[i] = round_half_down(damages[i] * r_burn)
+            d = apply_modifier_half_down(d, m_burn)
 
             # ダメージ補正
-            damages[i] = round_half_down(damages[i] * r_damage)
+            d = apply_modifier_half_down(d, m_damage)
 
             # まもる貫通系補正
-            damages[i] = round_half_down(damages[i] * r_protect)
+            d = apply_modifier_half_down(d, m_protect)
 
             # 最低ダメージ補償
-            if r_def_type * r_damage > 0:
-                damages[i] = max(1, damages[i])
+            if floor_one and d < 1:
+                d = 1
+            damages[i] = d
 
         return damages
 
@@ -329,12 +333,13 @@ class DamageCalculator:
         Returns:
             int: 補正後の最終威力
         """
-        # 技威力
+        # 技威力（ダメージ計算の対象になる技は必ず威力を持つ）
         power = ctx.move.base_power
+        assert power is not None, f"威力を持たない技のダメージ計算: {ctx.move.name}"
 
         # その他の補正
         power_modifier = self._events.emit(Event.ON_CALC_POWER_MODIFIER, ctx, 4096)
-        power = round_half_down(power*power_modifier/4096)
+        power = apply_modifier_half_down(power, power_modifier)
 
         # テラスタル時の威力60底上げ補正
         # 対象: テラスタイプ一致かつ非連続技かつ優先度+1未満
@@ -409,7 +414,7 @@ class DamageCalculator:
         # その他の補正
         atk_modifier = self._events.emit(Event.ON_CALC_ATK_MODIFIER, ctx, 4096)
 
-        final_attack = round_half_down(final_attack * atk_modifier/4096)
+        final_attack = apply_modifier_half_down(final_attack, atk_modifier)
         final_attack = max(1, final_attack)
 
         self.atk_modifier = atk_modifier  # デバッグ用に保存
@@ -454,7 +459,7 @@ class DamageCalculator:
 
         # その他の補正
         def_modifier = self._events.emit(Event.ON_CALC_DEF_MODIFIER, ctx, 4096)
-        final_defense = round_half_down(final_defense * def_modifier/4096)
+        final_defense = apply_modifier_half_down(final_defense, def_modifier)
         final_defense = max(1, final_defense)
 
         self.def_modifier = def_modifier  # デバッグ用に保存

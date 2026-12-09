@@ -14,6 +14,15 @@ class MaxDamagePlayer(Player):
     `Player.choose_selection()`（既定実装、先頭から順に選出）のまま。
     """
 
+    @property
+    def observation_copy_logs(self) -> bool:  # type: ignore[override]
+        """観測にログを引き継ぐか（`Player.observation_copy_logs` 参照）。
+
+        既定の `choose_command()` はログを参照しないため、引き継がずに高速化する。
+        `choose_command()` を上書きしたサブクラスはログを参照しうるため、従来どおり引き継ぐ。
+        """
+        return type(self).choose_command is not MaxDamagePlayer.choose_command
+
     def choose_command(self, battle: Battle) -> Command:
         """利用可能なコマンドのうち、最大ダメージを与える技コマンドを選ぶ。"""
         commands = battle.available_commands(self)
