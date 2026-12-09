@@ -9,6 +9,23 @@ if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 
 
+def test_乱数段階_float誤差で1小さくならない():
+    """乱数段階は整数演算 max_damage * (85+i) // 100 で求める（bug06 の回帰テスト）
+
+    最大ダメージ825の92%は 759 だが、float の 0.85+0.01*7 では 758 になっていた。
+    """
+    battle = t.start_battle(
+        team0=[Pokemon("カイリキー", level=49, move_names=["メガトンパンチ"])],
+        team1=[Pokemon("ピカチュウ", level=1)],
+    )
+    attacker, defender = battle.actives
+    damages = battle.calc_damages(attacker=attacker, defender=defender, move=attacker.moves[0])
+
+    assert damages[15] == 825
+    assert damages == [825 * (85 + i) // 100 for i in range(16)]
+    assert damages[7] == 759
+
+
 def test_五捨五超入_ちょうど0点5は切り捨てる():
     from jpoke.utils.math import round_half_down, round_half_up
 

@@ -147,8 +147,8 @@ class DamageCalculator:
 
         damages = [0]*16
         for i in range(16):
-            # 乱数 85~100%
-            d = int(max_damage * (0.85+0.01*i))
+            # 乱数 85~100%（整数演算。0.85+0.01*i の float 計算は誤差で1小さくなる段階がある）
+            d = max_damage * (85 + i) // 100
 
             # タイプ補正
             d = apply_modifier_half_down(d, m_atk_type)
