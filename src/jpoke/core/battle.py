@@ -67,6 +67,13 @@ class TestOption:
     trigger_volatile: bool | None = None
     secondary_chance: float | None = None
 
+    def __deepcopy__(self, memo: dict):
+        # 全フィールドがスカラー値のため、汎用 deepcopy（__reduce_ex__ 経由の再構築）を
+        # 通さずに複製する（盤面の複製のたびに呼ばれるため）
+        new = self.__class__.__new__(self.__class__)
+        memo[id(self)] = new
+        return fast_copy(self, new)
+
 
 @dataclass
 class BattleOption:
@@ -93,6 +100,13 @@ class BattleOption:
     effect_chance_threshold: float | None = None
     double_battle: bool = False
     open_sheet: bool = False
+
+    def __deepcopy__(self, memo: dict):
+        # 全フィールドがスカラー値のため、汎用 deepcopy（__reduce_ex__ 経由の再構築）を
+        # 通さずに複製する（盤面の複製のたびに呼ばれるため）
+        new = self.__class__.__new__(self.__class__)
+        memo[id(self)] = new
+        return fast_copy(self, new)
 
 
 class Battle:
@@ -377,7 +391,12 @@ class Battle:
         汎用 deepcopy（__reduce_ex__ 経由）より約10倍速い。
         gauss_next を含む全状態が getstate/setstate で引き継がれる。
         """
-        new = type(old)()
+        cls = type(old)
+        # Random() の生成は OS 乱数等による初期シードを伴い、直後の setstate で
+        # 上書きされて無駄になる。Random そのものなら __new__ で生成して初期化を省く
+        # （setstate が gauss_next を含む全状態を設定する）。独自 __init__ を持ちうる
+        # サブクラスは従来どおりコンストラクタを通す
+        new = cls.__new__(cls) if cls is Random else cls()
         new.setstate(old.getstate())
         return new
 
