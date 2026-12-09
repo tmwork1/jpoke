@@ -23,20 +23,24 @@ def fast_copy(old, new, keys_to_deepcopy: list[str] | None = None,
     Returns:
         コピー先オブジェクト
     """
-    # setattr() ではなくインスタンス辞書へ直接書き込む（属性ごとの関数呼び出しを省く。
-    # 複製対象のクラスは __setattr__ を上書きしておらず、__dict__ のキーは
-    # インスタンス属性なのでデータディスクリプタとも衝突しない）
-    new_dict = new.__dict__
-    for key, val in old.__dict__.items():
-        if key in skip_keys:
-            continue
+    # インスタンス辞書を丸ごと（C実装の dict.copy で）複製してから、可変な値だけを
+    # 差し替える。setattr() を使わずインスタンス辞書へ直接書き込む（複製対象のクラスは
+    # __setattr__ を上書きしておらず、__dict__ のキーはインスタンス属性なので
+    # データディスクリプタとも衝突しない）
+    state = old.__dict__.copy()
+    for key in skip_keys:
+        state.pop(key, None)
+    for key, val in state.items():
+        # 値の差し替えのみでキーは増減しないため、走査中の代入は安全。
+        # 大半の属性はスカラー値なので、型の完全一致で判定してそのまま共有する
+        t = type(val)
         if keys_to_deepcopy and key in keys_to_deepcopy:
-            new_dict[key] = _deepcopy_fast(val, {} if memo is None else memo)
-        elif type(val) in _ATOMIC_TYPES:
-            # 大半の属性はスカラー値なので recursive_copy の呼び出し自体を省く
-            new_dict[key] = val
-        else:
-            new_dict[key] = recursive_copy(val)
+            # tuple/frozenset は可変な要素を含みうるので deepcopy の対象に残す
+            if t not in _DEEP_ATOMIC_TYPES:
+                state[key] = _deepcopy_fast(val, {} if memo is None else memo)
+        elif t not in _ATOMIC_TYPES:
+            state[key] = recursive_copy(val)
+    new.__dict__.update(state)
     return new
 
 
@@ -48,8 +52,9 @@ _DEEP_ATOMIC_TYPES = frozenset({int, float, bool, str, bytes, type(None)})
 def _deepcopy_fast(val, memo: dict):
     """``copy.deepcopy(val, memo)`` と同じ結果を返す高速版。
 
-    盤面の複製で大量に現れる「素の dict / list」と「不変スカラー」だけを自前で処理し、
-    それ以外（__deepcopy__ を持つモデル・tuple・set・Enum 等）は ``copy.deepcopy`` に任せる。
+    盤面の複製で大量に現れる「素の dict / list」と「不変スカラー」を自前で処理し、
+    ``__deepcopy__`` を持つオブジェクト（モデル・マネージャー・Enum 等）はそれを直接呼ぶ。
+    それ以外（tuple・set 等）は ``copy.deepcopy`` に任せる。
     dict/list 自体も memo に登録するため、同一コンテナを複数箇所から参照している場合の
     同一性も ``copy.deepcopy`` と同じく保たれる。
     （``copy.deepcopy`` の ``_keep_alive`` は省くが、複製元は複製中ずっと元の盤面から
@@ -79,15 +84,29 @@ def _deepcopy_fast(val, memo: dict):
         for v in val:
             append(v if type(v) in _DEEP_ATOMIC_TYPES else _deepcopy_fast(v, memo))
         return y
+    # __deepcopy__ を持つモデル・マネージャーは copy.deepcopy の汎用ディスパッチ
+    # （_deepcopy_dispatch 参照・issubclass・getattr・_keep_alive）を通さず直接呼ぶ。
+    # memo の確認と登録は copy.deepcopy と同じ手順で行う
+    copier = getattr(t, "__deepcopy__", None)
+    if copier is not None and not isinstance(val, type):
+        y = memo.get(id(val), _NIL)
+        if y is not _NIL:
+            return y
+        y = copier(val, memo)
+        if y is not val:
+            memo[id(val)] = y
+        return y
     return deepcopy(val, memo)
 
 
 _NIL = object()
 
 
-# recursive_copy がそのまま返す（複製不要な）代表的な型。型の完全一致で判定する
-# 高速経路用で、ここに無い型も従来どおり isinstance で判定されるため結果は変わらない
-_ATOMIC_TYPES = frozenset({int, float, bool, str, bytes, type(None), tuple, frozenset})
+# recursive_copy がそのまま返す（複製不要な）型。型の完全一致で判定する高速経路用。
+# 初期値は代表的な不変型で、recursive_copy が「list/dict/set の派生ではない」と判定した型
+# （マスタデータの dataclass、Enum、Battle やモデルへの参照など）を実行時に追加していく。
+# ここに無い型も従来どおり isinstance で判定されるため、結果は変わらない
+_ATOMIC_TYPES: set[type] = {int, float, bool, str, bytes, type(None), tuple, frozenset}
 
 
 def recursive_copy(obj):
@@ -116,6 +135,10 @@ def recursive_copy(obj):
         return {k: recursive_copy(v) for k, v in obj.items()}
     elif isinstance(obj, set):
         # frozenset は不変なので共有してよい（isinstance(frozenset(), set) は False）
+        if not obj:
+            return set()
         return {recursive_copy(item) for item in obj}
     else:
+        # list/dict/set の派生でない型はそのまま返す型として記憶し、次回から判定を省く
+        _ATOMIC_TYPES.add(t)
         return obj

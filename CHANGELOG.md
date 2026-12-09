@@ -19,6 +19,10 @@
   （`calc_damages` 約2.5倍。結果は従来と完全一致）
 - `Battle.copy()` / `build_observation()` の内部複製処理（`fast_copy` / `recursive_copy` /
   deepcopy）に不変値・素の dict/list の高速経路を追加
+- 盤面複製をさらに高速化（1回あたり約 540µs → 350µs）。インスタンス辞書を `dict.copy` で
+  一括複製し、`__deepcopy__` を汎用ディスパッチを経ずに直接呼ぶ。`BattleOption` /
+  `TestOption` に専用の複製を追加し、乱数生成器の複製で不要な初期シードを省く。
+  `GameEffect` の無効化理由を不変の `frozenset` にして複製時の再生成を不要にした
 
 ## [0.7.0] - 2026-12-09
 

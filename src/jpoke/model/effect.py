@@ -38,7 +38,9 @@ class GameEffect:
         # 効果は作られた時点では既知の情報として扱う（相手に対して未公開にする処理は
         # バトル専用の状態のため PlayerState._hide_initial_effects() が担う）。
         self.revealed: bool = True
-        self._disabled_reasons: set[AbilityDisabledReason | ItemDisabledReason] = set()
+        # 無効化理由は不変の frozenset で持ち、変更時は新しい集合に置き換える
+        # （盤面の複製で集合を作り直さずに共有できるようにするため）
+        self._disabled_reasons: frozenset[AbilityDisabledReason | ItemDisabledReason] = frozenset()
 
     @property
     def base_name(self) -> str:
@@ -99,7 +101,7 @@ class GameEffect:
         Args:
             reason: 無効化の理由を示すキー
         """
-        self._disabled_reasons.add(reason)
+        self._disabled_reasons = self._disabled_reasons | {reason}
 
     def remove_disable_reason(self, reason: AbilityDisabledReason | ItemDisabledReason) -> None:
         """効果を有効にする理由を削除する。
@@ -107,7 +109,8 @@ class GameEffect:
         Args:
             reason: 有効化の理由を示すキー
         """
-        self._disabled_reasons.discard(reason)
+        if reason in self._disabled_reasons:
+            self._disabled_reasons = self._disabled_reasons - {reason}
 
     def replace_disabled_reasons(self, reasons: set[AbilityDisabledReason | ItemDisabledReason]) -> None:
         """無効化の理由を置き換える。
@@ -115,7 +118,7 @@ class GameEffect:
         Args:
             reasons: 新しい無効化理由のセット
         """
-        self._disabled_reasons = reasons
+        self._disabled_reasons = frozenset(reasons)
 
     def register_handlers(self,
                           events: EventManager,
