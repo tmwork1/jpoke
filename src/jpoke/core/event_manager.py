@@ -162,7 +162,9 @@ class EventManager:
 
             # このハンドラの実行中に勝敗が確定した場合、以降の
             # （決着に無関係な別個体向けの）ハンドラは実行しない
-            if stop_if_winner_determined and self.battle.winner_index is not None:
+            # （winner_index はハンドラ実行中に変わるため、型の絞り込みが残らないよう毎回ローカルに読み直す）
+            winner_index: int | None = self.battle.winner_index
+            if stop_if_winner_determined and winner_index is not None:
                 break
 
         return value
@@ -190,13 +192,16 @@ class EventManager:
         if len(rhs) <= 1:
             return list(rhs)
 
-        def key(rh: RegisteredHandler):
+        # (優先度, -素早さ, 元の位置) で並べ替える。元の位置を含めることで sorted(key=...)
+        # と同じ安定ソートになる（クロージャのキー関数は mypyc でコンパイルできないため使わない）
+        calc_speed = self.battle.speed_calculator.calc_effective_speed
+        keyed: list[tuple[Any, Any, int]] = []
+        for i, rh in enumerate(rhs):
             subject = self._resolve_subject(rh)
             assert subject is not None
-            speed = self.battle.speed_calculator.calc_effective_speed(subject)
-            return (rh.handler.priority, -speed)
-
-        return sorted(rhs, key=key)
+            keyed.append((rh.handler.priority, -calc_speed(subject), i))
+        keyed.sort()
+        return [rhs[i] for _, _, i in keyed]
 
     def _check_handler_validity(self, rh: RegisteredHandler, ctx: BaseContext) -> bool:
         """ハンドラが現在のコンテキストで有効かどうかをチェックする。"""

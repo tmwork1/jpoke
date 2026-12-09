@@ -7,6 +7,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from jpoke.core import Battle, Player
+    from .event_manager import EventManager
+    from .switch_manager import SwitchManager
 
 from .context import EventContext
 from jpoke.core.log_payload import TerastalPayload
@@ -58,12 +60,22 @@ class TurnController:
         self.battle = battle
 
     @property
-    def _events(self):
+    def _events(self) -> EventManager:
         return self.battle.events
 
     @property
-    def _switch(self):
+    def _switch(self) -> SwitchManager:
         return self.battle.switch_manager
+
+    def _is_decided(self) -> bool:
+        """勝敗が確定しているかどうか。
+
+        技の実行などで勝敗は途中で確定しうるため、`self.battle.winner_index is None`
+        を直接書かずにこのメソッドで毎回読み直す（mypy は属性の None 判定による型の
+        絞り込みを関数呼び出し後も維持するため、mypyc でコンパイルすると実行時の
+        型検査で TypeError になる）。
+        """
+        return self.battle.winner_index is not None
 
     def judge_winner(self) -> Player | None:
         """勝者を判定して返す。
@@ -260,7 +272,7 @@ class TurnController:
         for idx in order:
             # ターン中に勝敗が既に確定している場合、残りのキュー済み交代は
             # 実行しない（瀕死による事前確定など、稀なケース向けの保険）。
-            if self.battle.winner_index is not None:
+            if self._is_decided():
                 break
 
             state = self.battle.state(idx)
@@ -429,7 +441,7 @@ class TurnController:
             # ターン中に勝敗が既に確定している場合、残りのキュー済み行動
             # （さいはい等の割り込みで先に決着がついた後に残っている本来の
             # 行動コマンドなど）は実行しない。
-            if self.battle.winner_index is not None:
+            if self._is_decided():
                 break
 
             state = self.battle.state(index)
@@ -458,7 +470,7 @@ class TurnController:
 
                 # 今の技の実行で勝敗が確定した場合、割り込み交代を含め
                 # このターンの残りの処理は行わない。
-                if self.battle.winner_index is not None:
+                if self._is_decided():
                     break
 
             self._resolve_action_interrupts(index)
@@ -468,7 +480,7 @@ class TurnController:
             # （おどりこ用。.internal/spec/abilities/おどりこ.md「おどりこによる行動は、
             # 元の技による効果やきのみの発動などが完了してから行われる」
             # 「交代先のポケモンが出てきてからおどりこが発動する」）。
-            if acted_this_slot and self.battle.winner_index is None:
+            if acted_this_slot and not self._is_decided():
                 self._events.emit(Event.ON_AFTER_ACTION_RESOLVED, EventContext(source=attacker))
 
                 # おどりこ等が上記フックの中で battle.run_move() により実行した
@@ -482,7 +494,7 @@ class TurnController:
                 # しか解決しないためEJECTBUTTON等が解決されず、step()が
                 # has_interrupt()==Trueのままreturnしてしまう不具合があったため、
                 # 同じ割り込み解決シーケンスをもう一度通す。
-                if self.battle.winner_index is None:
+                if not self._is_decided():
                     self._resolve_action_interrupts(index)
 
             # 相手のメガシンカに伴う いかく の発動などにより、この行動枠へ
@@ -524,7 +536,7 @@ class TurnController:
         # （move_executor._execute_hit や VolatileManager.remove() の
         # 抑制区間と同じ理由。begin_deferred_winner_log/end_deferred_winner_log
         # はネスト可能なため、それらの既存の抑制区間と共存できる）。
-        if self.battle.is_new_turn() and self.battle.winner_index is None:
+        if self.battle.is_new_turn() and not self._is_decided():
             self.battle.begin_deferred_winner_log()
             try:
                 self._events.emit(Event.ON_TURN_END, stop_if_winner_determined=True)

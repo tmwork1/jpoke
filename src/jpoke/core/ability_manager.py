@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from .battle import Battle
+    from .event_manager import EventManager
     from jpoke.model import Pokemon
 
 from jpoke.utils import fast_copy
@@ -38,7 +39,7 @@ class AbilityManager:
         self.battle = battle
 
     @property
-    def _events(self):
+    def _events(self) -> EventManager:
         return self.battle.events
 
     def _register_ability_handlers(self, mon: Pokemon):

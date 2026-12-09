@@ -188,7 +188,7 @@ class MoveExecutor:
         attacker = ctx.attacker
         defender = ctx.defender
         move = ctx.move
-        accuracy = move.accuracy
+        accuracy: int | None = move.accuracy
 
         # 命中率がNoneなら必中
         if accuracy is None:
