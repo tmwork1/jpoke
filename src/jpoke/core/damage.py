@@ -333,8 +333,9 @@ class DamageCalculator:
         Returns:
             int: 補正後の最終威力
         """
-        # 技威力
+        # 技威力（ダメージ計算の対象になる技は必ず威力を持つ）
         power = ctx.move.base_power
+        assert power is not None, f"威力を持たない技のダメージ計算: {ctx.move.name}"
 
         # その他の補正
         power_modifier = self._events.emit(Event.ON_CALC_POWER_MODIFIER, ctx, 4096)
