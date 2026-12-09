@@ -31,4 +31,4 @@ float 誤差により、本来の
 
 ## ステータス
 
-未修正
+修正済み(`feature/fix-damage-roll-float`)。回帰テスト: `tests/test_damage.py::test_乱数段階_float誤差で1小さくならない`
