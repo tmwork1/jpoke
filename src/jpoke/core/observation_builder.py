@@ -135,7 +135,9 @@ def _mask_pokemon(battle: Battle, mon: Pokemon, is_active: bool) -> Pokemon:
     # ステータス情報を隠蔽する
     # 相手に見えるのはHP割合（HPバー）であって絶対量ではないため、
     # マスキングによる最大HP変化でHP割合が歪まないよう keep_ratio で揃える。
-    mon.set_nature("まじめ", hp_policy="keep_ratio")  # 無補正
+    # 性格（無補正）と努力値をまとめて設定し、能力値の再計算は set_evs の1回で済ませる
+    # （性格は HP に影響しないため、set_nature で個別に再計算した場合と結果は同じ）
+    mon._nature = "まじめ"
     mon.set_evs([0] * 6, hp_policy="keep_ratio")
 
     # テラスタイプをベースタイプに上書きして隠蔽する（open sheet 制では公開情報）

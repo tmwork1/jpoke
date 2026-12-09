@@ -4,7 +4,6 @@ if TYPE_CHECKING:
     from jpoke.data.models import AilmentData
 
 from jpoke.types import AilmentName
-from jpoke.utils import fast_copy
 from jpoke.data.ailment import AILMENTS
 
 from .effect import GameEffect
@@ -42,12 +41,6 @@ class Ailment(GameEffect):
         経過ターンはリセットされるが、カウントはリセットされない。
         """
         self.elapsed_turns = 0
-
-    def __deepcopy__(self, memo):
-        cls = self.__class__
-        new = cls.__new__(cls)
-        memo[id(self)] = new
-        return fast_copy(self, new)
 
     @property
     def is_active(self) -> bool:

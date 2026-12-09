@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from jpoke.utils import fast_copy
 from jpoke.data.field import FIELDS
 from jpoke.data.models import FieldData
 from .effect import GameEffect
@@ -36,12 +35,6 @@ class Field(GameEffect):
         self.damage: int = 0  # みらいよち・はめつのねがい用
 
         self.data: FieldData  # IDE hint
-
-    def __deepcopy__(self, memo):
-        cls = self.__class__
-        new = cls.__new__(cls)
-        memo[id(self)] = new
-        return fast_copy(self, new, keys_to_deepcopy=[])
 
     @property
     def name(self) -> str:

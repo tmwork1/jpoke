@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from jpoke.types import Type, MoveCategory, MoveFlag, MoveTarget, MoveName
 
-from jpoke.utils import fast_copy
 from jpoke.data.move import MOVES
 from jpoke.data.models import MoveData
 from .effect import GameEffect
@@ -48,12 +47,6 @@ class Move(GameEffect):
         self.category = self.data.category
         if reset_pp:
             self.pp = self.data.pp
-
-    def __deepcopy__(self, memo):
-        cls = self.__class__
-        new = cls.__new__(cls)
-        memo[id(self)] = new
-        return fast_copy(self, new)
 
     def to_dict(self) -> dict:
         """技の情報を辞書形式で返す。

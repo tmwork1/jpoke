@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from jpoke.data.ability import AbilityData
 
-from jpoke.utils import fast_copy
 from jpoke.data.ability import ABILITIES
 from jpoke.types import AbilityState, AbilityName, ItemName, WeatherName
 
@@ -55,12 +54,6 @@ class Ability(GameEffect):
         天候変化が発生済みなので復元処理をスキップする。`メガソーラー_deactivate` 参照）。"""
 
         self.data: AbilityData  # 型ヒントのための属性。実際のデータはsuper().__init__で設定される
-
-    def __deepcopy__(self, memo):
-        cls = self.__class__
-        new = cls.__new__(cls)
-        memo[id(self)] = new
-        return fast_copy(self, new)
 
     def reset_on_switch_out(self):
         """ベンチに戻ったときのリセット処理。
