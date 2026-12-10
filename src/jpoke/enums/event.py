@@ -3,10 +3,12 @@
 イベントの処理順の詳細は .internal/spec/turn_flow.md を参照
 """
 
-from enum import Enum, auto
+from enum import auto
+
+from ._base import IdentityHashEnum
 
 
-class LethalEvent(Enum):
+class LethalEvent(IdentityHashEnum):
     """致死率計算専用の制御イベント。"""
     ON_BEFORE_MOVE = auto()
     ON_BEFORE_HIT = auto()
@@ -16,7 +18,7 @@ class LethalEvent(Enum):
     ON_EVERY_EVENT = auto()  # イベント発火後に発火するイベント (きのみによる回復など)
 
 
-class DomainEvent(Enum):
+class DomainEvent(IdentityHashEnum):
     """行動順の決定に関与するイベント。
 
     通常の Event とは独立して処理され、ターン開始前に行動順を確定させる。
@@ -36,7 +38,7 @@ class DomainEvent(Enum):
     ON_CALC_BACK_TIER = auto()
 
 
-class Event(Enum):
+class Event(IdentityHashEnum):
     """バトルイベントの種類。
 
     イベントは大きく5つのカテゴリに分類される：

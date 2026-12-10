@@ -1,7 +1,9 @@
-from enum import Enum, auto
+from enum import auto
+
+from ._base import IdentityHashEnum
 
 
-class LogCode(Enum):
+class LogCode(IdentityHashEnum):
     # ルール関連
     GAME_STARTED = auto()  # ゲーム開始
     GAME_WON = auto()  # 勝利

@@ -4,6 +4,7 @@
 パフォーマンスを最適化します。
 """
 from copy import deepcopy
+from typing import Any, Callable
 
 
 def fast_copy(old, new, keys_to_deepcopy: list[str] | None = None,
@@ -100,6 +101,46 @@ def _deepcopy_fast(val, memo: dict):
 
 
 _NIL = object()
+
+
+def deepcopy_effects(val: list | dict, memo: dict):
+    """効果オブジェクト（`GameEffect`）を要素に持つ list / dict を複製する。
+
+    ``_deepcopy_fast(val, memo)`` と同じ結果を返す。要素の効果オブジェクトは
+    汎用ディスパッチを経ず ``__deepcopy__`` を直接呼ぶ（それ以外の要素は
+    ``_deepcopy_fast`` に任せる）。コンテナ自体も memo に登録する。
+    """
+    y = memo.get(id(val), _NIL)
+    if y is not _NIL:
+        return y
+    if isinstance(val, list):
+        new_list: list = []
+        memo[id(val)] = new_list
+        for v in val:
+            new_list.append(_copy_item(v, memo))
+        return new_list
+    new_dict: dict = {}
+    memo[id(val)] = new_dict
+    for k, v in val.items():
+        if type(k) not in _DEEP_ATOMIC_TYPES:
+            k = deepcopy(k, memo)
+        new_dict[k] = _copy_item(v, memo)
+    return new_dict
+
+
+def _copy_item(v, memo: dict):
+    """deepcopy_effects の要素の複製。"""
+    copier = _EFFECT_COPIERS.get(type(v))
+    if copier is None:
+        return v if type(v) in _DEEP_ATOMIC_TYPES else _deepcopy_fast(v, memo)
+    y = memo.get(id(v), _NIL)
+    if y is not _NIL:
+        return y
+    return copier(v, memo)
+
+
+# 効果オブジェクトの型 -> その __deepcopy__（GameEffect.__init_subclass__ が登録する）
+_EFFECT_COPIERS: dict[type, Callable[[Any, dict], Any]] = {}
 
 
 # recursive_copy がそのまま返す（複製不要な）型。型の完全一致で判定する高速経路用。

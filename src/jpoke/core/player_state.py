@@ -34,7 +34,9 @@ class PlayerState:
         cls = self.__class__
         new = cls.__new__(cls)
         memo[id(self)] = new
-        fast_copy(self, new, keys_to_deepcopy=["team"])
+        # memo を共有し、複製したポケモンを盤面全体の memo に登録する
+        # （EventManager の複製がハンドラ主体の付け替えに使う）
+        fast_copy(self, new, keys_to_deepcopy=["team"], memo=memo)
         return new
 
     def _hide_initial_effects(self):

@@ -122,6 +122,16 @@ def _run_ab(team0, team1, pre, post):
     return _slot_pp(battle), _slot_pp(copied)
 
 
+def test_Enumは同一性ハッシュで辞書と集合のキーに使える():
+    """イベント・コマンド等の Enum は object.__hash__ を使うが、キーとしての振る舞いは変わらない。"""
+    from jpoke.enums import Command, LogCode
+    assert {Event.ON_TURN_END: 1}[Event.ON_TURN_END] == 1
+    assert Interrupt.NONE in {Interrupt.NONE}
+    assert len({Command.get_switch_command(0), Command.get_switch_command(0)}) == 1
+    assert hash(LogCode.GAME_STARTED) == object.__hash__(LogCode.GAME_STARTED)
+    assert Event.ON_TURN_END != Event.ON_SWITCH_IN
+
+
 def test_Pokemon_copy後もlast_moveが技スロットと同一オブジェクト():
     from jpoke.enums import Command
     battle = t.start_battle(
@@ -192,6 +202,18 @@ def test_Pokemon_copy後もへんしん中のlast_moveがpre_transform_movesと�
         assert mon.find_move(mon.pp_consumed_move_name) is mon.pre_transform_moves[0]
 
 
+def test_Pokemon_copy後も技リストの別名関係が保たれる():
+    """技リストが moves と変身前の技（memory）の両方から参照されている場合、
+    複製後も同じリストを指す（複製の高速経路でもコンテナの同一性を memo で保つ）。"""
+    from copy import deepcopy
+    mon = Pokemon("メタモン", move_names=["へんしん"])
+    mon.pre_transform_moves = mon.moves
+    copied = deepcopy(mon)
+    assert copied.moves is copied.pre_transform_moves
+    assert copied.moves is not mon.moves
+    assert copied.moves[0] is not mon.moves[0]
+
+
 def test_Pokemon_find_move_へんしん中は現在の技を優先し無ければ変身前の技を返す():
     mon = Pokemon("メタモン", move_names=["へんしん"])
     original = mon.moves[0]
@@ -231,6 +253,21 @@ def test_build_observation_decision_randomは共有されrandomは独立する()
     assert obs.decision_random is battle.decision_random
     assert obs.random is not battle.random
     assert obs.random.getstate() == battle.random.getstate()
+
+
+def test_build_replay_data_チームのスナップショットは呼び出しごとに独立している():
+    """リプレイ用のチームスナップショットは盤面の複製で共有されるが、利用者に渡す
+    リストは毎回新しく作られるため、書き換えても盤面側に影響しない。"""
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", move_names=["たいあたり"])],
+        team1=[Pokemon("フシギダネ")],
+    )
+    data = battle.build_replay_data()
+    data.teams[0][0]["name"] = "改ざん"
+    data.teams[0].clear()
+    again = battle.copy().build_replay_data()
+    assert again.teams[0][0]["name"] == "ピカチュウ"
+    assert again.teams[0][0]["moves"] == ["たいあたり"]
 
 
 def test_copy_logsFalseで複製元のログオブジェクトが差し替わらない():
@@ -329,6 +366,24 @@ def test_copy_reseedで派生シードによる乱数系列になり元の乱数
     )
     assert old.random.getstate() == state_before
     assert old.decision_random.getstate() == decision_before
+
+
+def test_copy_ハンドラ主体の付け替えが複製元に影響しない():
+    """盤面の複製でハンドラ主体を memo で付け替えても、複製元のハンドラは元の個体を指す。"""
+    old = t.start_battle(
+        team0=[Pokemon("ピカチュウ", item_name="たべのこし")],
+        team1=[Pokemon("フシギダネ", item_name="たべのこし")],
+    )
+    new = old.copy()
+    for event, handlers in old.events.handlers.items():
+        for old_rh, new_rh in zip(handlers, new.events.handlers[event]):
+            if isinstance(old_rh.registered_subject, int):
+                assert new_rh.registered_subject == old_rh.registered_subject
+                continue
+            seat = old.index_of_mon(old_rh.registered_subject)
+            assert old_rh.registered_subject in old.state(seat).team
+            assert new_rh.registered_subject in new.state(seat).team
+    assert "_subjects_remapped" not in vars(new.events)
 
 
 def test_copy_ログ追記が複製元に影響しない():

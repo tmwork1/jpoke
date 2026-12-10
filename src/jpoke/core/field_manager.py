@@ -45,7 +45,15 @@ class BaseFieldManager(Generic[T]):
         cls = self.__class__
         new = cls.__new__(cls)
         memo[id(self)] = new
-        fast_copy(self, new, keys_to_deepcopy=["fields"])
+        fast_copy(self, new, skip_keys=("fields",))
+        # 盤面の複製で最も数が多いオブジェクト（全天候・全地形・全サイドの Field）を
+        # 汎用の deepcopy 経路を通さずに直接複製する
+        # （複製済みの Field は memo から引き、同一性を保つ）
+        fields = {}
+        for name, field in self.fields.items():
+            copied = memo.get(id(field))
+            fields[name] = copied if copied is not None else field.__deepcopy__(memo)
+        new.fields = fields
         return new
 
     def update_reference(self, new_battle: Battle):

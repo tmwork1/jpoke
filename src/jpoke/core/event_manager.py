@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from jpoke.model import Pokemon
 
 from jpoke.enums import DomainEvent, Event
-from jpoke.utils import fast_copy
 
 from .context import BaseContext, EventContext
 from .handler import HandlerReturn, RegisteredHandler
@@ -35,7 +34,7 @@ class EventManager:
         self.battle = battle
         self.handlers: dict[Event | DomainEvent, list[RegisteredHandler]] = {}
 
-    def __deepcopy__(self, memo):
+    def __deepcopy__(self, memo: dict) -> EventManager:
         """EventManagerインスタンスのディープコピーを作成する。
 
         Args:
@@ -47,7 +46,30 @@ class EventManager:
         cls = self.__class__
         new = cls.__new__(cls)
         memo[id(self)] = new
-        return fast_copy(self, new, keys_to_deepcopy=["handlers"])
+        state = self.__dict__.copy()
+        # 登録済みハンドラは (Handler, 主体) の組で、Handler は frozen なので共有する。
+        # 主体のポケモンは、盤面の複製で先に複製されていれば memo から複製先を引いて
+        # その場で付け替える（update_reference での席・チーム位置の線形探索を省く）。
+        # memo に無い主体が1つでもあれば、従来どおり update_reference で付け替える。
+        all_mapped = True
+        new_handlers: dict[Event | DomainEvent, list[RegisteredHandler]] = {}
+        for event, handlers in self.handlers.items():
+            copied = []
+            for rh in handlers:
+                subject = rh.registered_subject
+                if type(subject) is not int:
+                    mapped = memo.get(id(subject))
+                    if mapped is None:
+                        all_mapped = False
+                    else:
+                        subject = mapped
+                copied.append(rh.clone_with_subject(subject))
+            new_handlers[event] = copied
+        state["handlers"] = new_handlers
+        # update_reference() が読んで取り除く一時フラグ
+        state["_subjects_remapped"] = all_mapped
+        new.__dict__.update(state)
+        return new
 
     def update_reference(self, new: Battle):
         """ディープコピー後のBattleインスタンスへの参照を更新する。
@@ -58,10 +80,12 @@ class EventManager:
             new: 新しいBattleインスタンス
         """
         # ハンドラの対象に指定されているポケモンへの参照を更新する
-        old = self.battle
-        for handlers in self.handlers.values():
-            for rh in handlers:
-                rh.update_reference(old, new)
+        # （複製時に memo で付け替え済みなら不要）
+        if not self.__dict__.pop("_subjects_remapped", False):
+            old = self.battle
+            for handlers in self.handlers.values():
+                for rh in handlers:
+                    rh.update_reference(old, new)
 
         # Battle への参照を更新する
         self.battle = new

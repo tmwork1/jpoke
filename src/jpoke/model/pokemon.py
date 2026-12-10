@@ -12,12 +12,15 @@ from jpoke.types import Nature, Type, Stat, Gender, HpPolicy, \
     AilmentName, VolatileName, BoostSource, PokemonName, AbilityName, MoveName, ItemName
 from jpoke.utils.constants import STATS, STAT_RANK_MIN, STAT_RANK_MAX
 from jpoke.utils import math as m
-from jpoke.utils import fast_copy
+from jpoke.utils.copy_utils import (
+    _ATOMIC_TYPES, _DEEP_ATOMIC_TYPES, _deepcopy_fast, deepcopy_effects, recursive_copy,
+)
 from jpoke.data.pokedex import POKEDEX
 from jpoke.data.megaevol import MEGA_STONES, MEGA_POKEMONS
 from jpoke.data.nature import NATURE_MODIFIER
 
 from .ability import Ability
+from .effect import GameEffect
 from .item import Item
 from .move import Move
 from .ailment import Ailment
@@ -128,14 +131,43 @@ class Pokemon:
             "turn": {}, "switch": {}, "battle": {}
         }
 
+    # 複製時に memo を共有して deepcopy する属性（それ以外は fast_copy と同じく
+    # 不変値は共有、コンテナは recursive_copy で複製する）
+    _DEEPCOPY_KEYS = frozenset({
+        'ability', 'item', 'moves', 'ailment', 'volatiles', 'last_move', 'memory',
+    })
+
     def __deepcopy__(self, memo):
+        """ポケモンを複製する。
+
+        盤面の複製で最も重いオブジェクトのため、`fast_copy(keys_to_deepcopy=...)` と
+        同じ結果を、属性の型に応じた直接の複製で作る（特性・持ち物・技などの効果は
+        汎用の deepcopy 経路を通さず `GameEffect.__deepcopy__` を直接呼ぶ）。
+        """
         cls = self.__class__
         new = cls.__new__(cls)
         memo[id(self)] = new
-        fast_copy(self, new, keys_to_deepcopy=[
-            'ability', 'item', 'moves', 'ailment', 'volatiles',
-            'last_move', 'memory',
-        ], memo=memo)
+        state = self.__dict__.copy()
+        deep_keys = self._DEEPCOPY_KEYS
+        for key, val in state.items():
+            t = type(val)
+            # fast_copy と同じく、deepcopy 対象キーの判定を先に行う
+            # （_ATOMIC_TYPES は recursive_copy が実行時にモデル型も追加していくため）
+            if key not in deep_keys:
+                if t not in _ATOMIC_TYPES:
+                    state[key] = recursive_copy(val)
+            elif t in _DEEP_ATOMIC_TYPES:
+                continue
+            elif isinstance(val, GameEffect):
+                copied = memo.get(id(val))
+                state[key] = copied if copied is not None else val.__deepcopy__(memo)
+            elif t is list or t is dict:
+                # 技リスト・揮発状態の辞書。コンテナ自体も memo に登録して同一性を保つ
+                # （変身前の技リストは moves と memory の両方から参照されうる）
+                state[key] = deepcopy_effects(val, memo)
+            else:
+                state[key] = _deepcopy_fast(val, memo)
+        new.__dict__.update(state)
         return new
 
     # ── リセット ────────────────────────────────────────────────
