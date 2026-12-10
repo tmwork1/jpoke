@@ -129,7 +129,9 @@ def test_Pokemon_copy後もlast_moveが技スロットと同一オブジェク�
         [Pokemon("カビゴン", move_names=["のしかかり", "ねむる"])],
         damage_roll="min",
     )
-    _step(battle, Command.get_move_command(1), Command.get_move_command(0))
+    # 追加効果のない でんこうせっか を使う（10まんボルトのまひでカビゴンが
+    # 行動不能になると last_move が None のままになり、テストが乱数で落ちる）
+    _step(battle, Command.get_move_command(0), Command.get_move_command(0))
     for b in (battle, battle.copy()):
         for mon in b.actives:
             assert mon.last_move is not None
