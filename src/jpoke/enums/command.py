@@ -1,11 +1,13 @@
 """コマンド関連のEnum定義"""
 from __future__ import annotations
-from enum import Enum, auto
+from enum import auto
+
+from ._base import IdentityHashEnum
 
 from jpoke.types import CommandType
 
 
-class Command(Enum):
+class Command(IdentityHashEnum):
     """バトル中のコマンド
 
     技選択、交代などのプレイヤーの行動を表す。

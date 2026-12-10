@@ -1,8 +1,8 @@
 # 計測記録と改善方針: Battle 複製(deepcopy)が木探索の計算コストを支配している
 
-更新日: 2026-12-06
+更新日: 2026-12-10
 発見元: sibling repo `poke-arena-local` のリーグ実行プロファイル
-ステータス: **計測のみ・未着手**(本書は計測結果と改善候補の整理。コードは未変更)
+ステータス: **§5.1〜5.3・§5.4 の一部は実施済み**(v0.8.0 と §9 の追加作業。§1〜8 は当初の計測記録)
 関連: [bug04](../bugs/bug04_opponent_nested_search_in_sim_faint_switch.md)(探索 sim 内で相手の瀕死交代が入れ子探索を起動)
 
 行番号は計測時点のもの。参照時は関数名・シンボルで再確認すること。
@@ -178,3 +178,50 @@ for key in battle._deepcopy_keys():
     v = getattr(battle, key)
     print(key, timeit.timeit(lambda: deepcopy(v), number=N) / N)
 ```
+
+## 9. 追加作業(2026-12-10、v0.8.0 以降)
+
+### 9.1 計測方法
+
+- `scripts/perf/bench_tree_search.py`: MinimaxPlayer 同士(3匹・`--team6` で6匹から3匹選出)の
+  ms/step と複製 µs/回。`--profile` で cProfile 上位。
+- `scripts/perf/compare_logs.py`: RandomPlayer 230 シード + 木探索 30 シードのログハッシュを
+  保存・比較(挙動不変の確認用)。
+- 計測時は他セッションの fuzz 等で CPU が混んでおり、ゲーム単位の ms/step は同条件でも
+  25〜70 ms/step とぶれた。比較は main と作業ツリーを交互に、複製単体の CPU 時間の最小値
+  (`timeit.repeat(..., timer=time.process_time)`)で行った。
+
+v0.8.0 時点の内訳(3vs3、混雑の少ない時点): 約 25 ms/step、複製 約 540 µs/回で全体の約 51%。
+残りの大半は sim のターン進行。
+
+### 9.2 実施したもの(バトルログは main と完全一致)
+
+| 変更 | 効果 |
+|---|---|
+| memo を盤面全体で共有し、`EventManager` の複製でハンドラ主体を memo から付け替え | `RegisteredHandler.update_reference` の線形探索を廃止 |
+| `Battle._copy_plan()`: 複製対象・参照更新対象キーを(属性名, 型)でキャッシュ | 毎回の hasattr 全走査を廃止。list 属性は先頭要素で判定(command_log を全走査しない) |
+| `Pokemon.__deepcopy__` / `BaseFieldManager.__deepcopy__` の専用化、`copy_utils.deepcopy_effects` | 効果オブジェクトを汎用ディスパッチなしで複製 |
+| `_team_snapshot` を JSON 文字列のタプル化 | 複製で共有(約165要素の再帰コピーを廃止) |
+| Enum を `IdentityHashEnum`(`object.__hash__`)に | 辞書検索 約2倍速 |
+
+結果: 複製 1回 約 560〜690 µs → 約 470〜500 µs(約15%)、複製内の関数呼び出し 約 2,700 → 約 1,970 回/回(-27%)。
+
+### 9.3 検討して見送ったもの
+
+- **選出外ポケモンの共有**: 観測由来の盤面では相手の未公開の控えが選出外扱いになり、
+  `available_commands` の補完で交代に出られる(battle.py の switch フェーズ補完)。共有すると
+  兄弟 sim 間で状態が漏れるため不可。観測マスクも選出外を含む全員を書き換える。
+- **`_ivs` / `_evs` の共有**: `set_ivs` / `set_evs` 等がリストをその場で書き換えるため不可。
+- **Field の copy-on-write**: `handlers/ability.py` 等が `wm.fields[...]` を直接書き換え、
+  `_run_end_phase` の Field 走査中に方策呼び出し→複製が起きうるため危険。
+- **`TreeSearchPlayer.observation_copy_logs = False`**: ログの浅い複製は既に安価で効果が小さく、
+  利用者が上書きするフック(evaluate / estimate_opponent 等)がログを読む可能性がある。
+- **`_sort_handlers` の事前整列**: 素早さ依存で動的。全体の 2% 未満。
+
+### 9.4 未実施の候補(挙動が変わるため要判断)
+
+- **`SwitchManager.override_ejectpack_interrupt` の早期 return**: 毎回
+  `resolve_speed_order()` を呼ぶが、だっしゅつパック待ちの席がない(ほぼ常に)なら不要。
+  `resolve_speed_order` は sim 時間の約 10% を占め、その大半がこの経路。ただし同速時は
+  `battle.random.shuffle` で乱数を消費するため、省くと同一シードの乱数列(=過去のリプレイ・
+  ログの再現)が変わる。

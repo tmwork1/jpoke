@@ -1,8 +1,10 @@
 """割り込み処理関連のEnum定義"""
-from enum import Enum, auto
+from enum import auto
+
+from ._base import IdentityHashEnum
 
 
-class Interrupt(Enum):
+class Interrupt(IdentityHashEnum):
     """バトル中の割り込み処理の種類
 
     アイテム消費やポケモンの強制交代などの

@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
 from dataclasses import dataclass
 from contextlib import contextmanager
+import json
 import secrets
 from random import Random
 from copy import deepcopy
@@ -246,9 +247,12 @@ class Battle:
 
         # リプレイ再現用の対戦開始前チームスナップショット（PlayerState 構築直後、
         # 対戦の影響を一切受けていない状態で取得する）
-        self._team_snapshot: list[list[dict]] = [
-            [mon.to_dict() for mon in state.team] for state in self._player_states
-        ]
+        # 不変な JSON 文字列で持ち、盤面の複製では複製せずに共有する
+        # （build_replay_data() が呼ばれるたびに新しい辞書のリストへ戻す）
+        self._team_snapshot: tuple[str, ...] = tuple(
+            json.dumps([mon.to_dict() for mon in state.team], ensure_ascii=False)
+            for state in self._player_states
+        )
         self.command_log: list[RecordedCommand] = []
 
         self.events = EventManager(self)
@@ -361,17 +365,43 @@ class Battle:
         `update_reference` を持つ属性（マネージャー）とそのリストを自動検出するため、
         新しいマネージャーを追加してもここを更新する必要はない。
         """
-        keys = list(self._EXTRA_DEEPCOPY_KEYS)
-        for key, value in vars(self).items():
-            if hasattr(value, "update_reference"):
-                keys.append(key)
-            elif (
-                isinstance(value, list)
-                and value
-                and all(hasattr(item, "update_reference") for item in value)
-            ):
-                keys.append(key)
-        return keys
+        return self._copy_plan()[0]
+
+    # (クラス, 属性名の並び, 属性値の型の並び) -> (deepcopy 対象キー, update_reference 対象キー,
+    # list 属性のキー) のキャッシュ。盤面の複製のたびに全属性を hasattr で走査しない
+    # ためのもの。属性名と型が完全に一致する場合だけ再利用する。list 属性は中身が
+    # 変わりうるので、中身の判定は毎回行う
+    _COPY_PLAN_CACHE: dict[tuple, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {}
+
+    def _copy_plan(self) -> tuple[list[str], list[str]]:
+        """複製で deepcopy する属性キーと、update_reference を呼ぶ属性キーを返す。"""
+        d = self.__dict__
+        cache_key = (type(self), tuple(d), tuple(map(type, d.values())))
+        plan = Battle._COPY_PLAN_CACHE.get(cache_key)
+        if plan is None:
+            static_deep = list(self._EXTRA_DEEPCOPY_KEYS)
+            static_ref = []
+            list_keys = []
+            for key, value in d.items():
+                if hasattr(value, "update_reference"):
+                    static_deep.append(key)
+                    static_ref.append(key)
+                elif isinstance(value, list):
+                    list_keys.append(key)
+            plan = (tuple(static_deep), tuple(static_ref), tuple(list_keys))
+            Battle._COPY_PLAN_CACHE[cache_key] = plan
+        deep = list(plan[0])
+        ref = list(plan[1])
+        for key in plan[2]:
+            value = d[key]
+            # マネージャーのリスト（side_managers）かどうかは先頭要素で判定する
+            # （command_log のような長い履歴リストを毎回全走査しないため。
+            # マネージャーとそれ以外が混在するリストは存在しない）
+            if value and hasattr(value[0], "update_reference"):
+                if all(hasattr(item, "update_reference") for item in value):
+                    deep.append(key)
+                ref.append(key)
+        return deep, ref
 
     def __deepcopy__(self, memo: dict) -> Battle:
         """Battleインスタンスのディープコピーを作成する。
@@ -423,11 +453,16 @@ class Battle:
         """
         cls = self.__class__
         new = cls.__new__(cls)
-        if memo is not None:
-            memo[id(self)] = new
+        if memo is None:
+            memo = {}
+        memo[id(self)] = new
 
-        fast_copy(self, new, keys_to_deepcopy=self._deepcopy_keys(),
-                  skip_keys=self._CLONE_KEYS)
+        # memo は全属性で共有する（PlayerState で複製したポケモンを、EventManager の
+        # 複製がハンドラ主体の付け替えに使う）。_player_states は events より先に定義
+        # されているため、属性順の走査で先に複製される
+        deep_keys, ref_keys = self._copy_plan()
+        fast_copy(self, new, keys_to_deepcopy=deep_keys,
+                  skip_keys=self._CLONE_KEYS, memo=memo)
 
         if copy_logs:
             # EventLog / RecordedCommand は frozen のため要素は共有し、リストだけ複製する
@@ -465,7 +500,7 @@ class Battle:
                         setattr(mon, key, mon_map.get(id(val), val))
 
         # 複製したBattleインスタンスへの参照を各マネージャークラスに更新
-        new._update_reference()
+        new._update_reference(ref_keys)
 
         # 深さを更新
         new.copy_depth += 1
@@ -481,20 +516,27 @@ class Battle:
 
         return new
 
-    def _update_reference(self):
+    def _update_reference(self, keys: list[str] | None = None):
         """ディープコピー後のBattleインスタンスへの参照を各マネージャークラスに更新する。
 
         `update_reference` を持つ属性（マネージャー）とそのリスト要素を自動検出して呼び出す。
         EventManager はハンドラ主体の再解決に旧 Battle への参照を使うため、
         属性定義順（events が先頭）のまま処理される必要がある。
+
+        Args:
+            keys: 対象の属性キー（`_copy_plan()` の結果）。None ならここで求める
         """
-        for value in vars(self).values():
-            if hasattr(value, "update_reference"):
-                value.update_reference(self)
-            elif isinstance(value, list):
+        if keys is None:
+            keys = self._copy_plan()[1]
+        d = self.__dict__
+        for key in keys:
+            value = d[key]
+            if isinstance(value, list):
                 for item in value:
                     if hasattr(item, "update_reference"):
                         item.update_reference(self)
+            else:
+                value.update_reference(self)
 
     def copy(self,
              reseed: bool = False,
@@ -1144,7 +1186,7 @@ class Battle:
             seed=self.seed,
             n_selected=self.n_selected,
             battle_option=asdict(self.option),
-            teams=(self._team_snapshot[0], self._team_snapshot[1]),
+            teams=(json.loads(self._team_snapshot[0]), json.loads(self._team_snapshot[1])),
             selections=(
                 self.state(0).selected_indexes,
                 self.state(1).selected_indexes,

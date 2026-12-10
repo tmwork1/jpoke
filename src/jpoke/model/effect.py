@@ -6,7 +6,7 @@ if TYPE_CHECKING:
 
 from jpoke.enums import DomainEvent, Event
 from jpoke.types import AbilityDisabledReason, ItemDisabledReason
-from jpoke.utils.copy_utils import _ATOMIC_TYPES, fast_copy
+from jpoke.utils.copy_utils import _ATOMIC_TYPES, _EFFECT_COPIERS, fast_copy
 
 
 class EffectData(Protocol):
@@ -43,6 +43,11 @@ class GameEffect:
         # （盤面の複製で集合を作り直さずに共有できるようにするため）
         self._disabled_reasons: frozenset[AbilityDisabledReason | ItemDisabledReason] = frozenset()
 
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        # 盤面複製の高速経路（copy_utils.deepcopy_effects）が型から直接引けるよう登録する
+        _EFFECT_COPIERS[cls] = cls.__deepcopy__
+
     def __deepcopy__(self, memo: dict):
         """効果オブジェクトを複製する（Ability/Item/Move/Field 等の共通実装）。
 
@@ -54,11 +59,11 @@ class GameEffect:
         cls = self.__class__
         new = cls.__new__(cls)
         memo[id(self)] = new
-        state = self.__dict__.copy()
+        state = self.__dict__
         for value in state.values():
             if type(value) not in _ATOMIC_TYPES:
                 return fast_copy(self, new)
-        new.__dict__.update(state)
+        new.__dict__ = state.copy()
         return new
 
     @property
@@ -175,3 +180,6 @@ class GameEffect:
                     events.off(event, h, subject)
             else:
                 events.off(event, handler, subject)
+
+
+_EFFECT_COPIERS[GameEffect] = GameEffect.__deepcopy__

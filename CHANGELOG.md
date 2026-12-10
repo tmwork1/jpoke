@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+### Performance
+
+- 盤面複製（`Battle.copy()` / `build_observation()`）をさらに軽量化（1回あたり約15%短縮、
+  複製内の関数呼び出し数を約27%削減。バトルログは従来と完全一致）
+  - 複製の memo を盤面全体で共有し、ハンドラ主体のポケモンを複製時にその場で付け替える
+    （`index_of_mon` + `team.index` の線形探索を廃止）
+  - 複製対象・参照更新対象の属性キーをキャッシュし、毎回の全属性走査をやめる
+  - `Pokemon` / 場の状態（`Field`）の複製を、汎用 deepcopy 経路を通さない専用実装にする
+  - リプレイ用のチームスナップショットを不変の JSON 文字列で持ち、複製せず共有する
+    （`build_replay_data()` は呼び出しごとに新しい辞書を返す）
+- `Event` / `Command` / `Interrupt` / `LogCode` などの Enum を同一性ハッシュにし、
+  Python 実装の `Enum.__hash__` を回避（辞書検索が約2倍速）
+
 ## [0.8.0] - 2026-12-10
 
 ### Added

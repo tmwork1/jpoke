@@ -91,6 +91,12 @@ class RegisteredHandler:
         memo[id(self)] = new
         return fast_copy(self, new)
 
+    def clone_with_subject(self, subject: Pokemon | int) -> RegisteredHandler:
+        """Handler を共有し、主体だけを差し替えた複製を返す（盤面複製の高速経路）。"""
+        new = RegisteredHandler.__new__(RegisteredHandler)
+        new.__dict__.update(handler=self.handler, registered_subject=subject)
+        return new
+
     def update_reference(self, old: Battle, new: Battle):
         """Battleの複製後に、対応する新しい主体ポケモンを参照するように更新する。
 
