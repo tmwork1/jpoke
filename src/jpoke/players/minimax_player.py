@@ -31,12 +31,14 @@ class MinimaxPlayer(TreeSearchPlayer):
             if self._node_limit_reached():
                 break
 
-            sim = battle.copy(reseed=True, copy_logs=False)
+            # battle.copy(reseed=True, copy_logs=False) と同一の盤面（作業用盤面を
+            # 保存状態へ書き戻して使い回す。_branch_sim 参照）
+            sim = self._branch_sim(battle)
 
             # 探索専用の決定論化オプション（例: 命中固定・平均ダメージ）を
             # sim にだけ設定する。実盤面（battle）には影響しない。
-            # 分岐（sim）ごとに新規オブジェクトのため、choose_command()側で
-            # 1度だけ呼んでも各simには伝播しない。分岐ごとの呼び出しが必須
+            # 分岐ごとに sim は保存状態へ書き戻され設定も戻るため、
+            # choose_command()側で1度だけ呼んでも各分岐には伝播しない。分岐ごとの呼び出しが必須
             # （test_configure_simが各分岐でsim_step実行前に呼ばれる で担保）。
             self.configure_sim(sim)
 
