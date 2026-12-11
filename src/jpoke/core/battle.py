@@ -28,6 +28,7 @@ from jpoke.model.ability import Ability
 from jpoke.model.field import Field
 
 from .player_state import PlayerState
+from .branch_copier import BranchCopier
 from .event_manager import EventManager
 from .context import AttackContext, EventContext
 from .player import Player
@@ -464,25 +465,8 @@ class Battle:
         fast_copy(self, new, keys_to_deepcopy=deep_keys,
                   skip_keys=self._CLONE_KEYS, memo=memo)
 
-        if copy_logs:
-            # EventLog / RecordedCommand は frozen のため要素は共有し、リストだけ複製する
-            new.event_logger = deepcopy(self.event_logger)
-            new.command_log = list(self.command_log)
-        else:
-            new.event_logger = EventLogger()
-            new.command_log = []
-
-        if reseed:
-            self._reseed_count += 1
-            new.seed = hash((self.seed, self._reseed_count)) & 0xFFFFFFFF
-            new.random = Random(new.seed)
-            new.decision_random = Random((new.seed + 0x9E3779B9) & 0xFFFFFFFF)
-        else:
-            new.random = self._clone_random(self.random)
-            new.decision_random = (
-                self.decision_random if share_decision_random
-                else self._clone_random(self.decision_random)
-            )
+        self._init_clone_runtime(new, copy_logs=copy_logs, reseed=reseed,
+                                 share_decision_random=share_decision_random)
 
         # player_states のキャッシュを複製後の PlayerState で再構築する
         new._player_states_map = dict(zip(new.players, new._player_states))
@@ -515,6 +499,78 @@ class Battle:
         new.late_field_activation = False
 
         return new
+
+    def _init_clone_runtime(
+        self,
+        new: Battle,
+        *,
+        copy_logs: bool,
+        reseed: bool,
+        share_decision_random: bool = False,
+    ) -> None:
+        """複製先のログ・乱数生成器（`_CLONE_KEYS`）とシードを設定する。
+
+        `_clone()` と、作業用盤面を保存状態へ復元して使い回す `BranchCopier` の
+        共通処理。複製元のログ・乱数は読み取りのみで、reseed=True のときだけ
+        派生回数（`_reseed_count`）を1進める。
+
+        Args:
+            new: 設定先の盤面（複製元の他の属性は複製・復元済みであること）
+            copy_logs: Falseなら複製先のログを空の新規ログにする
+            reseed: Trueなら複製先の乱数生成器を派生シードで作り直す
+            share_decision_random: Trueなら decision_random を複製元と共有する
+        """
+        if copy_logs:
+            # EventLog / RecordedCommand は frozen のため要素は共有し、リストだけ複製する
+            new.event_logger = deepcopy(self.event_logger)
+            new.command_log = list(self.command_log)
+        else:
+            new.event_logger = EventLogger()
+            new.command_log = []
+
+        if reseed:
+            # 複製先の派生回数は、複製元が派生回数を進める前の値を引き継ぐ
+            new._reseed_count = self._reseed_count
+            self._reseed_count += 1
+            new.seed = hash((self.seed, self._reseed_count)) & 0xFFFFFFFF
+            new.random = Random(new.seed)
+            new.decision_random = Random((new.seed + 0x9E3779B9) & 0xFFFFFFFF)
+        else:
+            new.seed = self.seed
+            new._reseed_count = self._reseed_count
+            new.random = self._clone_random(self.random)
+            new.decision_random = (
+                self.decision_random if share_decision_random
+                else self._clone_random(self.decision_random)
+            )
+
+    def branch_copier(self,
+                      reseed: bool = False,
+                      copy_logs: bool = True) -> BranchCopier:
+        """`copy(reseed, copy_logs)` と同じ盤面を、作業用盤面1つの使い回しで繰り返し得る。
+
+        木探索のように同じ親盤面から多数の分岐を作る用途向け。返り値の
+        `BranchCopier.next()` は1回目だけ実際に複製して状態を保存し、2回目以降は
+        その作業用盤面を保存状態へその場で書き戻してから乱数・ログを
+        `copy()` と同じ規則で設定し直す（新しいオブジェクトを作らない）。
+        各回の盤面・乱数系列・複製元の `_reseed_count` の進み方は、毎回
+        `copy(reseed, copy_logs)` を呼んだ場合と同一になる。
+
+        Args:
+            reseed: `copy()` の同名引数と同じ
+            copy_logs: `copy()` の同名引数と同じ
+
+        Returns:
+            BranchCopier: 分岐用の盤面を払い出すオブジェクト
+
+        Warning:
+            `next()` が返す盤面は毎回同一のオブジェクトで、次の `next()` で
+            内容が巻き戻される。前の分岐の盤面（やその中のポケモン等）への
+            参照を次の `next()` 以降まで保持してはならない。また、払い出しの
+            合間に複製元（この Battle）の状態を変更してはならない
+            （保存状態は1回目の複製時点のもののため）。
+        """
+        return BranchCopier(self, reseed=reseed, copy_logs=copy_logs)
 
     def _update_reference(self, keys: list[str] | None = None):
         """ディープコピー後のBattleインスタンスへの参照を各マネージャークラスに更新する。

@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from jpoke import Battle, Player
+from jpoke.core import BranchCopier
 from jpoke.enums import Command
 
 
@@ -75,12 +76,17 @@ class TreeSearchPlayer(Player):
         self.max_nodes: int | None = max_nodes
         self.nodes_expanded: int = 0
         self._searching: bool = False
+        # 分岐元の盤面（id）-> その盤面の分岐用盤面を払い出す BranchCopier。
+        # `_score_commands` の評価中だけ登録する（`_branch_sim` 参照）
+        self._branch_copiers: dict[int, BranchCopier] = {}
 
     def evaluate(self, battle: Battle) -> float:
         """葉ノード（盤面）の評価値を返す。
 
         値が大きいほど自分に有利。
         既定は自分と相手の残りHP割合の差。決着がついている場合は勝敗を最優先する（±inf）。
+        探索中に渡される盤面は分岐間で使い回す作業用盤面で、評価後に巻き戻されるため、
+        盤面やその中のポケモン等への参照を保持しないこと（`_branch_sim` 参照）。
         """
         winner = battle.judge_winner()
         opponent = battle.opponent(self)
@@ -168,7 +174,7 @@ class TreeSearchPlayer(Player):
         return None
 
     def configure_sim(self, sim: Battle) -> None:
-        """`battle.copy()` 直後・`sim.step()` 実行前に呼ばれるフック。
+        """分岐用の盤面の用意（`_branch_sim()`）直後・`sim.step()` 実行前に呼ばれるフック。
 
         既定では何もしない。オーバーライドして、探索中だけ有効にしたい
         オプション（命中固定・平均ダメージなど）を sim に設定する。
@@ -307,13 +313,34 @@ class TreeSearchPlayer(Player):
         デバッグ用）。
         """
         scores: dict[Command, float] = {}
-        for my_cmd in my_commands:
-            if respect_node_limit and self._node_limit_reached():
-                break
-            scores[my_cmd] = self._score_command(
-                battle, my_cmd, opponent, opp_commands, plies
-            )
+        # この盤面から作る全分岐（自分の手 × 相手の手）で作業用盤面を使い回す
+        # （`_branch_sim` 参照）。再帰の内側の盤面は別オブジェクトなので衝突しない
+        key = id(battle)
+        self._branch_copiers[key] = battle.branch_copier(reseed=True, copy_logs=False)
+        try:
+            for my_cmd in my_commands:
+                if respect_node_limit and self._node_limit_reached():
+                    break
+                scores[my_cmd] = self._score_command(
+                    battle, my_cmd, opponent, opp_commands, plies
+                )
+        finally:
+            del self._branch_copiers[key]
         return scores
+
+    def _branch_sim(self, battle: Battle) -> Battle:
+        """分岐を1つ進めるための盤面を返す。
+
+        `battle.copy(reseed=True, copy_logs=False)` と同一の盤面・乱数系列を返すが、
+        `_score_commands` の評価中は作業用盤面1つを保存状態へ書き戻して使い回す
+        （`Battle.branch_copier()` 参照）。返した盤面は次の `_branch_sim(battle)` で
+        巻き戻されるため、`_score_command` の実装は分岐の評価を終えるまでに
+        盤面を使い終えること（参照を保持しないこと）。
+        """
+        copier = self._branch_copiers.get(id(battle))
+        if copier is None:
+            return battle.copy(reseed=True, copy_logs=False)
+        return copier.next()
 
     def _score_command(self,
                         battle: Battle,
