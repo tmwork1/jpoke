@@ -151,8 +151,11 @@ def test_Pokemon_copy後もlast_moveが技スロットと同一オブジェク�
 def test_Pokemon_copy後もうらみが技スロットのPPを減らす():
     from jpoke.enums import Command
     mv = Command.get_move_command
+    # うらみ側はゴーストタイプにする。のしかかりが急所に当たるとピカチュウ等は倒れて
+    # 対戦が終わり、うらみが使われずテストが乱数で落ちるため（約5%）。
+    # 無効化されても技のPPは消費されるので、期待値は変わらない。
     a, b = _run_ab(
-        [Pokemon("ピカチュウ", move_names=["うらみ", "でんこうせっか"])],
+        [Pokemon("ゲンガー", move_names=["うらみ", "でんこうせっか"])],
         [Pokemon("カビゴン", move_names=["のしかかり", "ねむる"])],
         pre=[(mv(1), mv(0))], post=[(mv(0), mv(0))],
     )
