@@ -1,6 +1,6 @@
 from typing import Literal
 
-Regulation = Literal["M-A", "M-B", "M-C"]
+Regulation = Literal["M-A", "M-B", "M-C", "M-D"]
 
 BattlePhase = Literal["", "selection", "action", "switch"]
 CommandType = Literal["any", "move", "switch"]

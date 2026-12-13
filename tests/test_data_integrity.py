@@ -14,6 +14,9 @@ from jpoke.data.item import ITEMS
 from jpoke.model.pokemon import Pokemon
 from jpoke.types import AbilityFlag, MoveFlag, Regulation
 
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+
 
 def test_get_items_by_regulation_がITEMSのregulationsと一致する():
     """get_items_by_regulation() が ITEMS を regulations でフィルタした結果と一致し、
@@ -111,6 +114,22 @@ def test_ポケモンのレギュレーションCSVがPOKEDEXへ反映される(
     assert not errors, "PokemonData.regulations と regulation/pokemon.csv が一致しません:\n" + "\n".join(errors)
 
 
+def test_レギュレーションMD_MCの全ポケモンとアイテムに追加分を加えたものになる():
+    """M-D は M-C の使用可能ポケモン・アイテムを全て引き継ぎ、M-D 追加分が加わることを確認する。"""
+    added_pokemon = {"ブーピッグ", "ラティアス", "ラティオス", "ヒードラン", "ポリゴンZ", "シャリタツ(そった)"}
+    added_items = {"こだわりハチマキ", "とつげきチョッキ", "ヒードラナイト", "シャリタツナイト"}
+
+    pokemon_mc = set(get_pokemon_by_regulation("M-C"))
+    pokemon_md = set(get_pokemon_by_regulation("M-D"))
+    assert pokemon_mc <= pokemon_md
+    assert added_pokemon <= pokemon_md - pokemon_mc
+
+    items_mc = set(get_items_by_regulation("M-C"))
+    items_md = set(get_items_by_regulation("M-D"))
+    assert items_mc <= items_md
+    assert added_items <= items_md - items_mc
+
+
 def test_技データ_flagsが全てMoveFlagに定義されている():
     """MOVES の flags に MoveFlag（types/literals.py）未定義の文字列がないことを確認する。"""
     valid = set(get_args(MoveFlag))
@@ -146,7 +165,3 @@ def test_特性データ_flagsが全てAbilityFlagに定義されている():
         if unknown:
             errors.append(f"{name}: {sorted(unknown)}")
     assert not errors, "AbilityFlag に未定義のフラグ:\n" + "\n".join(errors)
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
