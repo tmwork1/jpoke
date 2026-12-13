@@ -14,6 +14,9 @@ from .. import test_utils as t
 
 ALL_AILMENTS = ["どく", "もうどく", "まひ", "やけど", "ねむり", "こおり"]
 
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+
 
 def test_かがくへんかガス_いえきでとくせいなしになると相手の特性が再有効化される():
     """かがくへんかガス: いえき等でガス保持者自身がとくせいなし状態になり
@@ -834,6 +837,110 @@ def test_きけんよち_特性が開示される(move_name, revealed):
         team1=[Pokemon("ピカチュウ", move_names=[move_name])],
     )
     assert battle.actives[0].ability.revealed is revealed
+
+
+def test_きずなへんげ_2体目を倒しても再度発動しない():
+    """きずなへんげは戦闘中1回のみ。2体目を倒しても能力は上がらない。"""
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="きずなへんげ", move_names=["たいあたり"])],
+        team1=[Pokemon("ピカチュウ"), Pokemon("ライチュウ"), Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    attacker = battle.actives[0]
+    battle.actives[1].hp = 1
+    t.run_move(battle, 0)
+    assert attacker.boosts["atk"] == 1
+    assert not attacker.ability.enabled
+
+    t.run_switch(battle, 1, 1)
+    defender = battle.actives[1]
+    assert defender.name == "ライチュウ"
+    defender.hp = 1
+    t.run_move(battle, 0)
+    assert defender.fainted
+    assert (attacker.boosts["atk"], attacker.boosts["spa"], attacker.boosts["spe"]) == (1, 1, 1)
+
+
+def test_きずなへんげ_かがくへんかガスで無効化されない():
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="きずなへんげ", move_names=["たいあたり"])],
+        team1=[Pokemon("ピカチュウ", ability_name="かがくへんかガス")],
+        accuracy=100,
+    )
+    attacker, defender = battle.actives
+    assert attacker.ability.enabled
+    defender.hp = 1
+    t.run_move(battle, 0)
+    assert attacker.boosts["atk"] == 1
+
+
+def test_きずなへんげ_トレースでコピーされない():
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="きずなへんげ")],
+        team1=[Pokemon("ポリゴン2", ability_name="トレース")],
+    )
+    assert battle.actives[1].ability.name != "きずなへんげ"
+
+
+def test_きずなへんげ_交代しても消費状態は戻らない():
+    battle = t.start_battle(
+        team0=[
+            Pokemon("ゲッコウガ", ability_name="きずなへんげ", move_names=["たいあたり"]),
+            Pokemon("カビゴン"),
+        ],
+        team1=[Pokemon("ピカチュウ"), Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    mon = battle.actives[0]
+    battle.actives[1].hp = 1
+    t.run_move(battle, 0)
+    assert not mon.ability.enabled
+
+    t.run_switch(battle, 0, 1)
+    t.run_switch(battle, 0, 0)
+    assert not mon.ability.enabled
+
+
+def test_きずなへんげ_相手を倒すとACSが1段階ずつ上がる():
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="きずなへんげ", move_names=["たいあたり"])],
+        team1=[Pokemon("ピカチュウ")],
+        accuracy=100,
+    )
+    attacker, defender = battle.actives
+    defender.hp = 1
+    t.run_move(battle, 0)
+    assert defender.fainted
+    assert (attacker.boosts["atk"], attacker.boosts["spa"], attacker.boosts["spe"]) == (1, 1, 1)
+    assert attacker.boosts["def"] == 0
+    assert attacker.boosts["spd"] == 0
+
+
+def test_きずなへんげ_相手を倒せないと発動しない():
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="きずなへんげ", move_names=["たいあたり"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    attacker, defender = battle.actives
+    t.run_move(battle, 0)
+    assert not defender.fainted
+    assert attacker.boosts["atk"] == 0
+    assert attacker.ability.enabled
+
+
+def test_きずなへんげ_能力が全て最大でも特性は消費される():
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="きずなへんげ", move_names=["たいあたり"])],
+        team1=[Pokemon("ピカチュウ")],
+        accuracy=100,
+    )
+    attacker, defender = battle.actives
+    battle.modify_stats(attacker, {"atk": +6, "spa": +6, "spe": +6})
+    defender.hp = 1
+    t.run_move(battle, 0)
+    assert defender.fainted
+    assert not attacker.ability.enabled
 
 
 def test_きもったま_いかくを無効化する():
@@ -2245,7 +2352,3 @@ def test_ごりむちゅう_特殊技には効果がない():
     )
     t.run_move(battle, 0)
     assert battle.damage_calculator.atk_modifier == 4096
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
