@@ -716,6 +716,20 @@ ABILITIES: dict[AbilityName, AbilityData] = {
             ),
         }
     ),
+    "きずなへんげ": AbilityData(
+        flags={
+            "uncopyable",
+            "protected",
+            "gas_proof",
+            "per_battle_once",
+        },
+        handlers={
+            Event.ON_MOVE_KO: h.AbilityHandler(
+                h.きずなへんげ_boost_on_ko,
+                subject_spec="attacker:self",
+            )
+        }
+    ),
     "きみょうなくすり": AbilityData(),
     "きもったま": AbilityData(
         handlers={

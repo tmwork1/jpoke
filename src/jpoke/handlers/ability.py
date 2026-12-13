@@ -1354,6 +1354,16 @@ def きけんよち_warn_threat(battle: Battle, ctx: EventContext, value: Any) -
     return HandlerReturn(value=value)
 
 
+def きずなへんげ_boost_on_ko(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """きずなへんげ特性: 攻撃技で相手を倒すとこうげき・とくこう・すばやさが1段階ずつ上がる（バトル中1回）。
+
+    能力が全て最大で上がらなかった場合も、その戦闘では再度発動しない
+    （.internal/spec/abilities/きずなへんげ.md）。
+    """
+    battle.add_ability_disabled_reason(ctx.attacker, "consumed")
+    return _boost_on_move_ko(battle, ctx, value, stats={"atk": +1, "spa": +1, "spe": +1})
+
+
 def きもったま_block_intimidate(battle: Battle, ctx: EventContext, value: dict) -> HandlerReturn:
     """きもったま特性: いかくによるこうげきランク低下を無効化する。"""
     if ctx.stat_change_reason == "いかく":
