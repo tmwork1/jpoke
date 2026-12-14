@@ -61,6 +61,25 @@ battle.print_logs("all")
 [examples/](https://github.com/tmwork1/jpoke/blob/main/examples/README.md) に用意している
 （各 `.ipynb` は Google Colab でそのまま開いて実行できる）。
 
+### コマンドライン（CLI）
+
+インストールすると `jpoke` コマンド（`python -m jpoke` でも可）が使える。
+
+```bash
+# ダメージ計算（ダメージ幅・割合・確定数）
+jpoke damage ガブリアス カイリュー げきりん --atk-nature いじっぱり --atk-evs A32 --def-ability マルチスケイル
+
+# 種族値・実数値、技の性能
+jpoke info ガブリアス --nature ようき --evs A32S32
+jpoke info スケイルショット
+
+# タイプ相性
+jpoke type でんき みず ひこう
+jpoke type --def はがね フェアリー
+```
+
+オプションの一覧は `jpoke <command> --help`、機械処理向けの出力は `--json` を参照。
+
 ## ドキュメント
 
 利用者向けドキュメントは <https://tmwork1.github.io/jpoke/> にまとめている

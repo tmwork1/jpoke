@@ -31,6 +31,7 @@
 - [PokeAPIユーティリティ](#pokeapiユーティリティ)
 - [盤面テキスト整形（jpoke.text）](#盤面テキスト整形jpoketext)
 - [テストユーティリティ（jpoke.testing）](#テストユーティリティjpoketesting)
+- [コマンドライン（jpoke CLI）](#コマンドラインjpoke-cli)
 
 ## Battle
 
@@ -1145,6 +1146,38 @@ print(results[-1].lethal_probability)
 | `calc_move_priority(battle, player_idx, move_index=0)` | 指定インデックスの技を使ったときの優先度を返す。`Battle.calc_move_priority(pokemon, move)` のインデックス指定版 |
 | `end_turn(battle)` | `Battle.end_turn()` のラッパー |
 | `CustomPlayer` | 常に利用可能な最初のコマンドを選択する `Player` 実装。上記ヘルパーの内部で使われる |
+
+## コマンドライン（jpoke CLI）
+
+`src/jpoke/cli.py`。`jpoke` コマンド（または `python -m jpoke`）として、スクリプトを書かずに
+公開APIの計算を呼び出せる。全サブコマンドが `--json` に対応する。名前はひらがな⇔カタカナの
+表記揺れを吸収し、見つからない場合は近い候補を表示して終了コード2で終わる。
+
+| サブコマンド | 概要 |
+|---|---|
+| `jpoke damage 攻撃側 防御側 技...` | `Battle.calc_damages()` / `calc_lethal()` によるダメージ幅・割合・確定数（乱数n発の確率） |
+| `jpoke info 名前` | ポケモンの種族値・特性・実数値（`--nature`/`--evs`/`--ivs`/`--level`）、または技の性能 |
+| `jpoke type 攻撃 防御 [防御2]` / `jpoke type --def 防御 [防御2]` | `get_type_effectiveness()` による静的な相性倍率／弱点・耐性一覧 |
+
+`damage` の主なオプション（`--atk-*` は攻撃側、`--def-*` は防御側）:
+
+| オプション | 概要 |
+|---|---|
+| `--atk-nature` / `--atk-ability` / `--atk-item` / `--atk-level` | 性格・特性（既定は図鑑の先頭、`なし` で無効）・持ち物・レベル |
+| `--atk-evs A32S32` / `--atk-ivs S0` | 努力値（Champions形式0〜32）・個体値。`atk=32,spe=32` 形式も可 |
+| `--atk-rank A+2` | ランク（指定した能力は絶対値で上書き） |
+| `--atk-tera タイプ` / `--atk-ailment やけど` | テラスタル・状態異常 |
+| `--def-hp 50` | 防御側の残りHP割合（%） |
+| `--weather` / `--terrain` / `--def-side` / `--global-field` | 天候・フィールド・防御側の場の状態（リフレクター等）・全体の場 |
+| `--critical` / `--hits N` / `--max-attack N` / `--rolls` | 急所・連続技のヒット数（既定は最大回数）・確定数を調べる最大回数（既定4）・乱数16通りの表示 |
+
+両者は実際に場に出た状態で計算するため、**いかく・天候を起こす特性などの登場時効果は自動で
+反映される**（いかくを無視したい場合は `--atk-rank A+0` で上書きする）。
+
+```bash
+jpoke damage ガブリアス ギャラドス げきりん --atk-nature いじっぱり --atk-evs A32 --rolls
+jpoke damage ガブリアス カイリュー ドラゴンクロー --def-hp 50 --def-side リフレクター --json
+```
 
 ## 関連リンク
 
