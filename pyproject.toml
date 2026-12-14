@@ -23,6 +23,9 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.scripts]
+jpoke = "jpoke.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/tmwork1/jpoke"
 Repository = "https://github.com/tmwork1/jpoke"
