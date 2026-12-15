@@ -3,7 +3,7 @@ import copy
 from typing import cast
 import pytest
 from jpoke import Pokemon
-from jpoke.enums import Command
+from jpoke.enums import Command, Interrupt
 from jpoke.model import Move
 from jpoke.types import Type
 from .. import test_utils as t
@@ -534,6 +534,25 @@ def test_だっしゅつパック_交代できるポケモンがいないとき�
     assert state.active_index == 0
     assert not mon.item.revealed
     assert mon.has_item()
+
+
+@pytest.mark.parametrize("requested", [False, True])
+def test_だっしゅつパック_発動待ちが1人以下なら同速でも乱数を消費しない(requested: bool):
+    """だっしゅつパック: 発動待ちが競合しない限り素早さ順を解決せず、乱数列を進めない"""
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ"), Pokemon("ライチュウ")],
+        team1=[Pokemon("ピカチュウ"), Pokemon("ライチュウ")],
+    )
+    if requested:
+        battle.state(1).interrupt = Interrupt.EJECTPACK_REQUESTED
+    random_state = battle.random.getstate()
+
+    battle.switch_manager.override_ejectpack_interrupt(Interrupt.EJECTPACK_ON_TURN_END)
+
+    assert battle.random.getstate() == random_state
+    assert battle.state(0).interrupt == Interrupt.NONE
+    expected = Interrupt.EJECTPACK_ON_TURN_END if requested else Interrupt.NONE
+    assert battle.state(1).interrupt == expected
 
 
 def test_だっしゅつパック_能力上昇では発動しない():

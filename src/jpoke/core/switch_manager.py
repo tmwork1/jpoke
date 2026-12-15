@@ -411,6 +411,17 @@ class SwitchManager:
         Args:
             flag: 設定する割り込みフラグ
         """
+        requested = [
+            state for state in self.battle.states
+            if state.interrupt == Interrupt.EJECTPACK_REQUESTED
+        ]
+        # 素早さ順の解決は重く、同速時には乱数も消費するため、
+        # 競合する（2人以上が発動待ちの）場合にだけ行う
+        if len(requested) <= 1:
+            for state in requested:
+                state.interrupt = flag
+            return
+
         winner_decided = False
         for mon in self.battle.resolve_speed_order():
             state = self.battle.state(self.battle.index_of_mon(mon))
