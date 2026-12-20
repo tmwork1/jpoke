@@ -52,6 +52,30 @@ def test_get_mega_forms_種族から取りうるメガ形態を引ける():
     }
 
 
+def test_get_mega_forms_フォルム違い種族は接尾辞なしの名前でも引ける():
+    expected = {"シャリタツナイト": "メガシャリタツ"}
+    assert get_mega_forms("シャリタツ") == expected
+    assert get_mega_forms("シャリタツ(そった)") == expected
+    # 後方互換: get_mega_base は接尾辞付きのまま返す
+    assert get_mega_base("メガシャリタツ") == ("シャリタツ(そった)", "シャリタツナイト")
+
+
+def test_get_mega_forms_接尾辞なしで複数フォルムが該当する場合は先頭を採る():
+    assert get_mega_forms("ニャオニクス") == {"ニャオニクスナイト": "メガニャオニクス(オス)"}
+    assert get_mega_forms("ニャオニクス(メス)") == {"ニャオニクスナイト": "メガニャオニクス(メス)"}
+
+
+def test_calc_damages_場に出ていない攻撃側はValueError():
+    """持ち物の有無・技によらず控えの攻撃側は同じ契約（なげつけるも [0] を返さない）。"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン"), Pokemon("ピカチュウ", move_names=["なげつける"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    bench = battle.players[0].team[1]
+    with pytest.raises(ValueError):
+        battle.calc_damages(bench, battle.actives[1], "なげつける")
+
+
 def test_megaevolve_戻り値はNone():
     """Pokemon.megaevolve()はフォルムを切り替えるだけの内部メソッドであり、
     戻り値は常にNone（成功/失敗を示すbool値ではない）。"""

@@ -22,7 +22,7 @@
 - [x] 「種族 → 取りうるメガ形態」を引く API → `jpoke.get_mega_forms(name)` を追加。`{メガストーン: メガ形態}` を返し、メガシンカしない種族は `{}` (2026-12-20)
 - [x] `docs/quick_reference.md` に記載 → 「メガシンカ形態の名前解決」節を追加 (2026-12-20)
 - [x] poke-champ-bot 側で自前の対応表を `get_mega_base` / `get_mega_forms` に置き換える (ボット側の作業) → team_preview.mega_base_of/mega_forms、integrity.can_mega/mark_opp_mega、battle_msg・party/bot_adapter の _base_species を API 委譲に置換、全テスト通過 (日付 2026-12-20)
-- [ ] フォルム違い種族 (シャリタツ) の扱い: `get_mega_base("メガシャリタツ")` は `シャリタツ(そった)` を返し、`get_mega_forms("シャリタツ")` は `{}` (ボットのスプライト名は `シャリタツ`)。フォルム接尾辞なしの名前でも引ければ便利 (ボット側は接尾辞を落として吸収済み)
+- [x] フォルム違い種族 (シャリタツ) の扱い: `get_mega_base("メガシャリタツ")` は `シャリタツ(そった)` を返し、`get_mega_forms("シャリタツ")` は `{}` (ボットのスプライト名は `シャリタツ`)。フォルム接尾辞なしの名前でも引ければ便利 (ボット側は接尾辞を落として吸収済み) → `get_mega_forms` が接尾辞なし名 (`シャリタツ`) でも引けるようにした。`get_mega_base` は後方互換のため接尾辞付きのまま返し、docs/quick_reference.md に追記。ニャオニクスのように同一ストーンで複数フォルムが該当する場合は先頭 (オス) を返す (2026-12-21)
 
 ## 高速化は fast-jpoke (Rust 移植) で対応・bot に組み込み済み (2026-12-21)
 
@@ -34,5 +34,5 @@ offline_eval の DecisionPlayer は jpoke のまま)。jpoke 側に残る要望:
   i ≥ 技数で IndexError (`resolve_move_at`)。max_depth=3 の約 12% の局面で発生 (fast-jpoke が再現。`interrupt="fallback"` なら出ない)
 - [ ] 探索の観測マスクで相手の性格/努力値が まじめ/0 になる (bot の推定型が効かない)。観測に推定型を渡せるようにしたい
 - [ ] 公開済みの相手が全員倒れると TOD 勝ち (+inf) と評価される (未登場の選出外が見えない)。bot 側の観測で扱いを決めたい
-- [ ] 控えのなげつける: 持ち物なしで `calc_damages` が `[0]` を返す (他の技は ValueError)。挙動を揃えたい
-- [ ] jpoke を更新したら fast-jpoke の codegen と差分テストを再実行する運用 (jpoke 側の変更点を通知する仕組みが欲しい)
+- [x] 控えのなげつける: 持ち物なしで `calc_damages` が `[0]` を返す (他の技は ValueError)。挙動を揃えたい → `Battle.calc_damages` は攻撃側が場に出ていなければ常に ValueError に統一 (他の技が ValueError だったのは相手特定 `foe` の失敗のため。威力0の早期 `[0]` が先に効く経路だけが例外だった)。テスト追加 (2026-12-21)
+- [x] jpoke を更新したら fast-jpoke の codegen と差分テストを再実行する運用 (jpoke 側の変更点を通知する仕組みが欲しい) → `.internal/api_feedback/fast_jpoke_sync.md` に fast-jpoke 追従が必要な変更を 1 行ずつ記録する運用を追加 (README に追記)。fast-jpoke 側は `[ ]` 行を拾って反映後 `[x]` にする (2026-12-21)

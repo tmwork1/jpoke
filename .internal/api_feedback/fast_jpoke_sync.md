@@ -1,0 +1,19 @@
+# fast-jpoke 追従が必要な jpoke の変更
+
+fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke の**挙動・データ・公開 API を変えたら**、
+この表の先頭に 1 行追記する (新しいものが上)。fast-jpoke 側は `[ ]` の行を拾い、codegen と差分テストを
+再実行して反映したら `[x]` にする。
+
+## 運用
+
+- 追記の対象: ダメージ計算/ハンドラ/データ (pokedex・技・特性・持ち物) の変更、`jpoke.*` 公開 API の追加・契約変更。
+  docs のみ・テストのみ・性能に無関係な内部リファクタは不要。
+- 書式: `- [ ] YYYY-MM-DD <ブランチ/commit>: <ファイル・関数>: <変化>`
+- jpoke のブランチを main へマージする前に、挙動変更があればこの表へ追記したかを確認する。
+- fast-jpoke 側の確認: `git log --since=<最終 [x] の日付> -- src/jpoke/data src/jpoke/handlers src/jpoke/core`
+  と、この表の `[ ]` の両方を見る (追記漏れ対策)。
+
+## 変更履歴
+
+- [ ] 2026-12-21 feature/bot-feedback-misc: `core/battle.py` `Battle.calc_damages`: 攻撃側が場に出ていなければ、技・持ち物によらず ValueError (従来は威力0になる経路、持ち物なしのなげつける・変化技で `[0]` を返していた)
+- [ ] 2026-12-21 feature/bot-feedback-misc: `data/megaevol.py` `get_mega_forms`: フォルム違い種族を接尾辞なしの名前でも引ける (`シャリタツ` → `{シャリタツナイト: メガシャリタツ}`。既存の戻り値は不変。`get_mega_base` も不変)
