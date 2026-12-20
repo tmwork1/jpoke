@@ -191,13 +191,14 @@ def _mask_pokemon(battle: Battle,
     mon._nature = "まじめ"
     if estimate is not None and estimate.nature:
         mon._nature = estimate.nature
-    if estimate is not None and isinstance(estimate.evs, list):
-        mon.set_evs(list(estimate.evs), hp_policy="keep_ratio")
+    evs = estimate.evs if estimate is not None else None
+    if isinstance(evs, list):
+        mon.set_evs(list(evs), hp_policy="keep_ratio")
     else:
         mon.set_evs([0] * 6, hp_policy="keep_ratio")
-        if estimate is not None and estimate.evs:
+        if evs:
             # dict 指定は未指定のステータスを0のまま、指定分だけ上書きする
-            mon.set_evs(dict(estimate.evs), hp_policy="keep_ratio")
+            mon.set_evs(dict(evs), hp_policy="keep_ratio")
 
     # テラスタイプをベースタイプに上書きして隠蔽する（open sheet 制では公開情報）
     if not mon.is_terastallized and not battle.option.open_sheet:
