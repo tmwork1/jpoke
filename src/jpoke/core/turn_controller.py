@@ -203,6 +203,14 @@ class TurnController:
         # 実装漏れに関わらず安全側に倒す）。
         self._discard_stale_commands()
 
+        # 割り込みを全て解決してターンを終えた時点で、予約コマンドは全て消費済みの
+        # はずである。残っているのは使われなかったコマンド（割り込み交代待ちの盤面
+        # から再開した step で予約された交代コマンドが、アイテム喪失等で交代せずに
+        # 残った場合など）だけなので、次ターンへ持ち越さないよう全て破棄する。
+        if self.battle.is_new_turn():
+            for state in self.battle.states:
+                state.clear_reserved_commands()
+
     def _begin_turn(self):
         """ターン開始処理を実行する。"""
         self.battle.turn += 1
@@ -286,6 +294,26 @@ class TurnController:
 
             # だっしゅつパックによる交代
             self._switch.run_interrupt_switch(interrupt)
+
+        # 割り込み交代待ちの盤面から再開した step（探索 sim の入れ子探索）では、
+        # 割り込みが解決する前に順番が過ぎた席の予約済み交代コマンドが未消費のまま
+        # 残る。残すと後続の行動順決定（resolve_action_order）が交代コマンドを
+        # 技スロットとして解決してしまう（IndexError や誤った技の実行）ため、
+        # 割り込みが解決した時点で実行する。通常のターンでは上のループで全て
+        # 消費済みのため何もしない。
+        if self.battle.is_new_turn():
+            for idx in order:
+                if self.battle.winner_index is not None:
+                    break
+                state = self.battle.state(idx)
+                if (
+                    not state.has_switched
+                    and state.command_reserved()
+                    and state.next_command.is_switch
+                ):
+                    self.action_order.append(idx)
+                    command = state.pop_command()
+                    self._switch.run_switch_at(idx, state.team[command.index])
 
         # いかく・だっしゅつパックなどの割り込みにより、あるプレイヤーの
         # 交代がループの途中（自分の番より後に処理される別プレイヤーの交代
@@ -444,6 +472,14 @@ class TurnController:
 
             acted_this_slot = False
             if self.battle.is_new_turn():
+                if not state.command_reserved() and self.battle.from_observation:
+                    # 観測は相手の予約コマンドを隠すため、割り込み交代待ちの観測から
+                    # 再開した step では、まだ行動枠が残っている相手の予約が空のことが
+                    # ある（とんぼがえりで相手を倒した後の相手の行動枠など。再開 step で
+                    # 渡された交代コマンドは `Battle._filter_resume_commands` が捨てる）。
+                    # 実行するコマンドが無いので行動しない。
+                    continue
+
                 # コマンドを取得
                 command = state.pop_command()
 

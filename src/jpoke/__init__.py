@@ -3,7 +3,7 @@
 バトル、プレイヤー、ポケモン、技、特性、アイテムなどの主要クラスと、
 ポケモン図鑑データを提供します。
 """
-from .core import Battle, Player
+from .core import Battle, Player, ObservationEstimate
 from .enums import Command
 from .model import Pokemon, Ability, Item, Move
 from .data import (
@@ -33,6 +33,7 @@ __version__ = "0.11.0"
 __all__ = [
     "Battle",
     "Player",
+    "ObservationEstimate",
     "Command",
     "Pokemon",
     "Ability",

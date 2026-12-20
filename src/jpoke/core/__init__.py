@@ -3,6 +3,7 @@ from .lethal import StateDist, LethalHandler, LethalContext
 from .context import BaseContext, EventContext, AttackContext
 from .event_manager import EventManager
 from .battle import Battle
+from .observation_builder import ObservationEstimate
 from .branch_copier import BranchCopier, BattleSnapshot, SnapshotError
 from .player import Player
 from .player_state import PlayerState

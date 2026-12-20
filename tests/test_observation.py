@@ -6,6 +6,8 @@ observer 視点のコピーに相手の非公開情報（未公開の技・ア�
 """
 import pytest
 
+from jpoke import ObservationEstimate
+from jpoke.enums import Command
 from jpoke.model import Pokemon
 
 from . import test_utils as t
@@ -25,6 +27,17 @@ def _build_hidden_pokemon() -> Pokemon:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+# ---- 推定値（ObservationEstimate）による隠蔽情報の補完 ----
+
+def _observe_with_commands(battle, observer):
+    """実戦の行動選択と同じく合法手のスナップショットを用意して観測を作る。"""
+    with battle.phase_context("action"):
+        for ply in battle.players:
+            state = battle.player_states[ply]
+            state.last_available_commands = battle.available_commands(ply)
+            state.required_command_type = "any"
+        return battle.build_observation(observer)
 
 
 def test_観測でcopy_logsFalse指定時に複製元のログが変更されない():
@@ -324,6 +337,87 @@ def test_観測は自分自身の情報を隠蔽しない():
     assert [m.name for m in own.moves] == ["でんこうせっか", "10まんボルト"]
     assert own.tera_type == "ほのお"
     assert own._nature == "ようき"
+
+
+def test_観測推定_selectedで未登場の個体が選出と交代候補に残る():
+    battle = t.start_battle(
+        team0=[Pokemon("フシギダネ"), Pokemon("ヒトカゲ"), Pokemon("ゼニガメ")],
+        team1=[Pokemon("ピカチュウ"), Pokemon("カビゴン"), Pokemon("ゼニガメ")],
+    )
+    observer, _ = battle.players
+    battle.set_observation_estimates(observer, {1: ObservationEstimate(selected=True)})
+
+    obs = _observe_with_commands(battle, observer)
+    foe = obs.opponent(observer)
+
+    assert obs.player_states[foe].selected_indexes == [0, 1]
+    assert Command.SWITCH_1 in obs.available_commands(foe)
+    # 公開済みの相手が倒れても、未登場の控えが残るので決着しない
+    obs.get_active(foe).hp = 0
+    assert obs.judge_winner() is None
+
+
+def test_観測推定_性格と努力値が推定値で埋まる():
+    battle = t.start_battle(team0=[Pokemon("フシギダネ")], team1=[_build_hidden_pokemon()])
+    observer, _ = battle.players
+    battle.set_observation_estimates(observer, {
+        0: ObservationEstimate(nature="おくびょう", evs={"spa": 32, "spe": 32}),
+    })
+
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert masked.nature == "おくびょう"
+    assert masked.evs == [0, 0, 0, 32, 0, 32]
+    # 本物の盤面は変わらない
+    assert battle.actives[1].nature == "ようき"
+
+
+def test_観測推定_技は公開済みの後ろに補われ相手の候補手に加わる():
+    battle = t.start_battle(team0=[Pokemon("フシギダネ")], team1=[_build_hidden_pokemon()])
+    observer, opponent = battle.players
+    battle.actives[1].moves[0].revealed = True  # でんこうせっか のみ公開済み
+    battle.set_observation_estimates(observer, {
+        0: ObservationEstimate(moves=["でんこうせっか", "ボルテッカー", "アイアンテール"]),
+    })
+
+    obs = _observe_with_commands(battle, observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert [m.name for m in masked.moves] == ["でんこうせっか", "ボルテッカー", "アイアンテール"]
+    assert [m.revealed for m in masked.moves] == [True, False, False]
+    commands = obs.available_commands(obs.opponent(observer))
+    assert {Command.MOVE_0, Command.MOVE_1, Command.MOVE_2} <= set(commands)
+
+
+def test_観測推定_未公開の特性と持ち物は推定値で埋まり公開済みは上書きしない():
+    battle = t.start_battle(team0=[Pokemon("フシギダネ")], team1=[_build_hidden_pokemon()])
+    observer, _ = battle.players
+    battle.actives[1].ability.revealed = True  # 特性だけ公開済み
+    battle.set_observation_estimates(observer, {
+        0: ObservationEstimate(ability="ひらいしん", item="きあいのタスキ"),
+    })
+
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert masked.ability.name == "せいでんき"
+    assert masked.item.name == "きあいのタスキ"
+    assert not masked.item.revealed
+
+
+def test_観測推定_未登録なら従来通り隠蔽され登録はNoneで消せる():
+    battle = t.start_battle(team0=[Pokemon("フシギダネ")], team1=[_build_hidden_pokemon()])
+    observer, _ = battle.players
+    battle.set_observation_estimates(observer, {0: ObservationEstimate(nature="おくびょう")})
+    battle.set_observation_estimates(observer, None)
+
+    obs = battle.build_observation(observer)
+    masked = obs.player_states[obs.opponent(observer)].team[0]
+
+    assert masked.nature == "まじめ"
+    with pytest.raises(ValueError):
+        battle.set_observation_estimates(observer, {5: ObservationEstimate()})
 
 
 def test_観測済みの盤面でもcopy_logsが伝播する():
