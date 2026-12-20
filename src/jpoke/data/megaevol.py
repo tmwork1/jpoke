@@ -56,3 +56,34 @@ MEGA_STONES: dict[ItemName, dict[PokemonName, PokemonName]] = _build_mega_stones
 MEGA_POKEMONS = frozenset(
     mega for forms in MEGA_STONES.values() for mega in forms.values()
 )
+
+_MEGA_BASE: dict[PokemonName, tuple[PokemonName, ItemName]] = {
+    mega: (base, stone)
+    for stone, forms in MEGA_STONES.items()
+    for base, mega in forms.items()
+}
+
+_MEGA_FORMS: dict[PokemonName, dict[ItemName, PokemonName]] = {}
+for _stone, _forms in MEGA_STONES.items():
+    for _base, _mega in _forms.items():
+        _MEGA_FORMS.setdefault(_base, {})[_stone] = _mega
+
+
+def get_mega_base(mega_name: PokemonName) -> tuple[PokemonName, ItemName] | None:
+    """メガ形態名から (メガシンカ前の種族名, メガストーン名) を引く。
+
+    メガ形態でない名前（未実装のメガ形態を含む）には None を返す。
+
+    例: "メガルカリオZ" → ("ルカリオ", "ルカリオナイトZ")
+    """
+    return _MEGA_BASE.get(mega_name)
+
+
+def get_mega_forms(name: PokemonName) -> dict[ItemName, PokemonName]:
+    """種族名から、取りうるメガ形態を {メガストーン名: メガ形態名} で返す。
+
+    メガシンカできない種族には空の dict を返す。戻り値は呼び出しごとの新しい dict。
+
+    例: "リザードン" → {"リザードナイトX": "メガリザードンX", "リザードナイトY": "メガリザードンY"}
+    """
+    return dict(_MEGA_FORMS.get(name, {}))
