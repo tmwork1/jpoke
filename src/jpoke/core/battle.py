@@ -1809,7 +1809,14 @@ class Battle:
 
         Returns:
             list[int]: 可能なダメージ値のリスト
+
+        Raises:
+            ValueError: attacker が場に出ていない場合。技・持ち物によらず常に
+                同じ契約とするため、威力0になる経路（持ち物なしのなげつける等）より
+                先に判定する。
         """
+        if attacker not in self.actives:
+            raise ValueError(f"{attacker.name} は場に出ていないため、ダメージを計算できません。")
         if isinstance(move, str):
             move = Move(move)
         with self._prepare_move_for_query(attacker, defender, move):

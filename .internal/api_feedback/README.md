@@ -25,6 +25,9 @@
 - 次に処理すべきラウンド番号は `loop_rounds/round*.md` のファイル名から最大の番号を
   拾って `+1` する（`.claude/loop/api.md` 参照）
 
+- **jpoke の挙動・データ・公開 API を変えたら [fast_jpoke_sync.md](fast_jpoke_sync.md) に 1 行追記する**
+  (fast-jpoke が codegen と差分テストを再実行する際の変更通知。書式・対象は同ファイル参照)
+
 ## 目次
 
 ### `pre_loop/` — apiループ導入前の一次レビュー（凍結済み・以後編集しない）
