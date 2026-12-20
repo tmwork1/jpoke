@@ -13,6 +13,8 @@ from .data import (
     get_banned_moves,
     get_items_by_regulation,
     get_type_effectiveness,
+    get_mega_base,
+    get_mega_forms,
 )
 from .utils import (
     get_pokeapi_url,
@@ -42,6 +44,8 @@ __all__ = [
     "get_banned_moves",
     "get_items_by_regulation",
     "get_type_effectiveness",
+    "get_mega_base",
+    "get_mega_forms",
     "get_pokeapi_url",
     "get_pokemon_image_url",
     "get_item_image_url",

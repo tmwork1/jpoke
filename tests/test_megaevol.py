@@ -1,7 +1,7 @@
 """ダメージ計算のタイプ補正テスト"""
 import pytest
 
-from jpoke.data import MEGA_STONES
+from jpoke.data import MEGA_STONES, get_mega_base, get_mega_forms
 from jpoke.data.ability import ABILITIES
 from jpoke.data.pokedex import POKEDEX
 from jpoke.model import Pokemon
@@ -15,6 +15,9 @@ stone_normal_mega = [
     for normal_name, mega_name in forms.items()
 ]
 
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+
 
 def test_MEGA_STONES_メガ後フォルムの先頭特性は全てABILITIESに存在する():
     """メガ後フォルムの特性が未実装だとメガシンカ時にKeyErrorになるため、
@@ -22,6 +25,31 @@ def test_MEGA_STONES_メガ後フォルムの先頭特性は全てABILITIESに�
     for stone, forms in MEGA_STONES.items():
         for mega_name in forms.values():
             assert POKEDEX[mega_name].abilities[0] in ABILITIES, (stone, mega_name)
+
+
+def test_get_mega_base_メガ形態からベース種族とメガストーンを引ける():
+    assert get_mega_base("メガルカリオZ") == ("ルカリオ", "ルカリオナイトZ")
+    assert get_mega_base("メガニャオニクス(メス)") == ("ニャオニクス(メス)", "ニャオニクスナイト")
+
+
+def test_get_mega_base_メガ形態でなければNone():
+    assert get_mega_base("ルカリオ") is None
+
+
+def test_get_mega_forms_メガシンカしない種族は空():
+    assert get_mega_forms("ピカチュウ") == {}
+
+
+def test_get_mega_forms_戻り値を変更しても内部状態に影響しない():
+    get_mega_forms("リザードン").clear()
+    assert len(get_mega_forms("リザードン")) == 2
+
+
+def test_get_mega_forms_種族から取りうるメガ形態を引ける():
+    assert get_mega_forms("リザードン") == {
+        "リザードナイトX": "メガリザードンX",
+        "リザードナイトY": "メガリザードンY",
+    }
 
 
 def test_megaevolve_戻り値はNone():
@@ -170,7 +198,3 @@ def test_メガシンカ_直後に特性が起動する():
     assert mon.name == "メガバンギラス"
     assert mon.ability.name == "すなおこし"
     assert battle.weather.name == "すなあらし"
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])

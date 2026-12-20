@@ -840,6 +840,20 @@ pokemon_list = get_pokemon_by_regulation("M-A")   # -> list[PokemonName]（五�
 item_list = get_items_by_regulation("M-A")        # -> list[ItemName]（五十音順）
 ```
 
+### メガシンカ形態の名前解決
+
+`jpoke.get_mega_base()` / `jpoke.get_mega_forms()`。メガ形態名とメガシンカ前の種族・
+メガストーンを相互に引く。対象は jpoke でメガシンカが実装済みの形態のみ。
+
+```python
+from jpoke import get_mega_base, get_mega_forms
+
+get_mega_base("メガルカリオZ")   # -> ("ルカリオ", "ルカリオナイトZ")
+get_mega_base("ルカリオ")        # -> None（メガ形態でない）
+get_mega_forms("リザードン")     # -> {"リザードナイトX": "メガリザードンX", "リザードナイトY": "メガリザードンY"}
+get_mega_forms("ピカチュウ")     # -> {}（メガシンカしない）
+```
+
 ## Command
 
 `src/jpoke/enums/command.py`。プレイヤーの1回の行動（技使用・交代・テラスタル等）を表す
