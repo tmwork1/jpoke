@@ -30,9 +30,19 @@
 (`decision.ENGINE`、`POKE_CHAMP_ENGINE=jpoke` で戻せる)。jpoke 本体の高速化チェックリストは据え置き (bot-full/bot-shadow と
 offline_eval の DecisionPlayer は jpoke のまま)。jpoke 側に残る要望:
 
-- [ ] jpoke の探索 sim で割り込み交代 (とんぼがえり等) 待ちの盤面から step すると、予約済み `SWITCH_i` が技スロット i として解決され、
+- [x] jpoke の探索 sim で割り込み交代 (とんぼがえり等) 待ちの盤面から step すると、予約済み `SWITCH_i` が技スロット i として解決され、
   i ≥ 技数で IndexError (`resolve_move_at`)。max_depth=3 の約 12% の局面で発生 (fast-jpoke が再現。`interrupt="fallback"` なら出ない)
-- [ ] 探索の観測マスクで相手の性格/努力値が まじめ/0 になる (bot の推定型が効かない)。観測に推定型を渡せるようにしたい
-- [ ] 公開済みの相手が全員倒れると TOD 勝ち (+inf) と評価される (未登場の選出外が見えない)。bot 側の観測で扱いを決めたい
+  → 原因: 再開 step が渡された全コマンドを予約していた (入れ子探索は相手にも switch フェーズの交代候補を渡すため、余った交代が
+  割り込み解決後の行動順決定・ふいうち判定・次ターンで技スロットとして解決された)。`Battle.step` の再開時に、割り込み保留中の席は交代だけ、
+  保留中でない席は予約が空のとき (観測で隠された相手の未行動枠) だけ予約し他は捨てる (検証もしない)。交代フェーズで順番が過ぎた席の交代を
+  割り込み解決後に実行、観測由来の盤面で予約の無い行動枠は飛ばす、ターン末の残り予約は破棄。回帰テスト `tests/test_interrupt_resume.py` (2026-12-21)
+- [x] 探索の観測マスクで相手の性格/努力値が まじめ/0 になる (bot の推定型が効かない)。観測に推定型を渡せるようにしたい
+  → `battle.set_observation_estimates(observer, {相手team_index: ObservationEstimate(nature=, evs=, item=, ability=, moves=, selected=)})`
+  を追加 (`from jpoke import ObservationEstimate`)。観測で隠す部分だけ推定値で埋める (公開済みは上書きしない)。推定の技は最上位の相手候補手に
+  `MOVE_x` として加わる。未登録なら従来どおり。docs/quick_reference.md「複製系」に記載 (2026-12-21)
+- [x] 公開済みの相手が全員倒れると TOD 勝ち (+inf) と評価される (未登場の選出外が見えない)。bot 側の観測で扱いを決めたい
+  → 上の `ObservationEstimate(selected=True)` で、未登場の個体を観測の選出に残せる (選出数 `n_selected` まで、公開済みの後ろに足す)。
+  控えへの `SWITCH_x` も相手候補手に加わり、公開済みが全滅しても `judge_winner()` は決着にしない。bot は `_opponent_lineup` の補った個体
+  (推定で補った個体) に `selected=True` を付ければよい (2026-12-21)
 - [x] 控えのなげつける: 持ち物なしで `calc_damages` が `[0]` を返す (他の技は ValueError)。挙動を揃えたい → `Battle.calc_damages` は攻撃側が場に出ていなければ常に ValueError に統一 (他の技が ValueError だったのは相手特定 `foe` の失敗のため。威力0の早期 `[0]` が先に効く経路だけが例外だった)。テスト追加 (2026-12-21)
 - [x] jpoke を更新したら fast-jpoke の codegen と差分テストを再実行する運用 (jpoke 側の変更点を通知する仕組みが欲しい) → `.internal/api_feedback/fast_jpoke_sync.md` に fast-jpoke 追従が必要な変更を 1 行ずつ記録する運用を追加 (README に追記)。fast-jpoke 側は `[ ]` 行を拾って反映後 `[x]` にする (2026-12-21)

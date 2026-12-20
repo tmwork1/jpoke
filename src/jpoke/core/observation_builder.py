@@ -1,15 +1,53 @@
 from __future__ import annotations
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from jpoke.core import Battle, Player
     from jpoke.model import Pokemon
+    from jpoke.types import AbilityName, ItemName, MoveName, Nature, Stat
 
 
+from jpoke.enums import Command
 from jpoke.model.ability import Ability
 from jpoke.model.item import Item
+from jpoke.model.move import Move
 
 
 OBSERVED_MOVE_INDEXES: dict[Pokemon, dict[int, int]] = {}  # 技のインデックス変更を記録する辞書. dict[Pokemon, dict[old_index, new_index]]
+ESTIMATED_MOVE_INDEXES: dict[Pokemon, list[int]] = {}  # 推定で補った技の（観測後の）インデックス
+
+
+@dataclass(frozen=True)
+class ObservationEstimate:
+    """観測で隠す相手ポケモン1体の情報の代わりに入れる推定値（推定型）。
+
+    `Battle.set_observation_estimates()` で観測者ごとに登録すると、
+    `build_observation()` が相手の未公開情報を既定値（性格まじめ・努力値0・
+    特性/持ち物なし・未公開の技なし）ではなく、この推定値で埋める。
+    公開済みの情報（判明した特性・持ち物・技）は上書きしない。
+
+    Attributes:
+        nature: 性格。None なら「まじめ」
+        evs: Champions形式の努力値（各値0〜32）。`list[int]`（6要素）か、
+            指定ステータスのみの `dict[Stat, int]`（未指定は0）。None なら全て0
+        item: 未公開の持ち物の推定。None なら持ち物なし扱い
+        ability: 未公開の特性の推定。None なら特性なし扱い
+        moves: 技の推定。公開済みの技の後ろに、未登録の技を4つまで補う。
+            補った技は観測の最上位の相手候補手に技コマンド（MOVE_x のみ。
+            メガシンカ・テラスタル付きは含まない）として加わる
+            （相手が技を選べる局面のみ）
+        selected: True なら、未登場（revealed でない）個体でも観測の相手の選出に
+            含める（選出数 `n_selected` まで、公開済みの選出の後ろに足す）。
+            公開済みの相手が全員倒れても、未登場の控えが残っている前提で
+            探索させたい場合に使う。控えに交代するコマンドも相手の候補手に
+            加わる（相手が交代を選べる局面のみ）
+    """
+    nature: Nature | None = None
+    evs: list[int] | dict[Stat, int] | None = None
+    item: ItemName | None = None
+    ability: AbilityName | None = None
+    moves: tuple[MoveName, ...] | list[MoveName] | None = None
+    selected: bool = False
 
 
 def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
@@ -71,7 +109,7 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
     new = battle._clone(copy_logs=copy_logs, share_decision_random=True)
     new.observer_index = seat
     new._use_command_snapshot = True
-    _mask(new, 1 - seat)
+    _mask(new, 1 - seat, battle._observation_estimates.get(seat))
     _replace_player(new, opponent, stub)
     new.from_observation = True
     return new
@@ -92,15 +130,19 @@ def _replace_player(battle: Battle, old: Player, new_player: Player) -> None:
     battle._player_states_map = dict(zip(battle.players, battle._player_states))
 
 
-def _mask(battle: Battle, seat: int):
+def _mask(battle: Battle, seat: int, estimates: dict[int, ObservationEstimate] | None = None):
     """PlayerState インスタンスの情報を隠蔽する。
 
     Args:
         battle: Battle インスタンス
         seat: 隠蔽対象の席 index
+        estimates: 隠す情報の代わりに入れる推定値（team の index -> 推定値）。
+            `Battle.set_observation_estimates()` で登録したもの
     """
-    global OBSERVED_MOVE_INDEXES
+    global OBSERVED_MOVE_INDEXES, ESTIMATED_MOVE_INDEXES
     OBSERVED_MOVE_INDEXES = {}
+    ESTIMATED_MOVE_INDEXES = {}
+    estimates = estimates or {}
 
     state = battle.state(seat)
 
@@ -109,13 +151,18 @@ def _mask(battle: Battle, seat: int):
     active_mon = state.team[state.active_index] if state.active_index is not None else None
 
     # チームのポケモンの情報を隠蔽する
-    for mon in state.team:
-        _mask_pokemon(battle, mon, mon is active_mon)
+    for i, mon in enumerate(state.team):
+        _mask_pokemon(battle, mon, mon is active_mon, estimates.get(i))
 
     # 選出されているポケモンのインデックスを、公開されているポケモンのみに更新する
-    state.selected_indexes = [
-        i for i in state.selected_indexes if state.team[i].revealed
-    ]
+    selected = [i for i in state.selected_indexes if state.team[i].revealed]
+    # 推定で選出に含める未登場の個体を、選出数まで後ろに足す
+    for i, est in sorted(estimates.items()):
+        if len(selected) >= battle.n_selected:
+            break
+        if est.selected and i not in selected and not state.team[i].revealed:
+            selected.append(i)
+    state.selected_indexes = selected
 
     if battle.phase == "selection":
         return
@@ -124,13 +171,17 @@ def _mask(battle: Battle, seat: int):
     return
 
 
-def _mask_pokemon(battle: Battle, mon: Pokemon, is_active: bool) -> Pokemon:
+def _mask_pokemon(battle: Battle,
+                  mon: Pokemon,
+                  is_active: bool,
+                  estimate: ObservationEstimate | None = None) -> Pokemon:
     """Pokemon インスタンスの情報を隠蔽する。
 
     Args:
         battle: Battle インスタンス（特性・アイテムのハンドラ登録の同期に使う）
         mon: Pokemon インスタンス
         is_active: mon が現在場に出ているかどうか
+        estimate: 隠す情報の代わりに入れる推定値。None なら既定値で隠す
     """
     # ステータス情報を隠蔽する
     # 相手に見えるのはHP割合（HPバー）であって絶対量ではないため、
@@ -138,31 +189,41 @@ def _mask_pokemon(battle: Battle, mon: Pokemon, is_active: bool) -> Pokemon:
     # 性格（無補正）と努力値をまとめて設定し、能力値の再計算は set_evs の1回で済ませる
     # （性格は HP に影響しないため、set_nature で個別に再計算した場合と結果は同じ）
     mon._nature = "まじめ"
-    mon.set_evs([0] * 6, hp_policy="keep_ratio")
+    if estimate is not None and estimate.nature:
+        mon._nature = estimate.nature
+    if estimate is not None and isinstance(estimate.evs, list):
+        mon.set_evs(list(estimate.evs), hp_policy="keep_ratio")
+    else:
+        mon.set_evs([0] * 6, hp_policy="keep_ratio")
+        if estimate is not None and estimate.evs:
+            # dict 指定は未指定のステータスを0のまま、指定分だけ上書きする
+            mon.set_evs(dict(estimate.evs), hp_policy="keep_ratio")
 
     # テラスタイプをベースタイプに上書きして隠蔽する（open sheet 制では公開情報）
     if not mon.is_terastallized and not battle.option.open_sheet:
         mon.tera_type = mon.base_types[0]
 
     # 特性の情報を隠蔽する
-    _mask_ability(battle, mon, is_active)
+    _mask_ability(battle, mon, is_active, estimate.ability if estimate else None)
 
     # アイテムの情報を隠蔽する
-    _mask_item(battle, mon, is_active)
+    _mask_item(battle, mon, is_active, estimate.item if estimate else None)
 
     # 技の情報を隠蔽する
-    _mask_move(mon)
+    _mask_move(mon, estimate.moves if estimate else None)
 
     return mon
 
 
-def _mask_ability(battle: Battle, mon: Pokemon, is_active: bool):
+def _mask_ability(battle: Battle, mon: Pokemon, is_active: bool,
+                  estimated: AbilityName | None = None):
     """特性情報を隠蔽する。
 
     Args:
         battle: Battle インスタンス（特性ハンドラ登録の同期に使う）
         mon: Pokemon インスタンス
         is_active: mon が現在場に出ているかどうか
+        estimated: 未公開の特性の代わりに入れる推定の特性名（None なら特性なし）
 
     Note:
         mon が場に出ている場合、既に mon.ability の特性ハンドラが
@@ -189,25 +250,27 @@ def _mask_ability(battle: Battle, mon: Pokemon, is_active: bool):
         mon.ability.base_name == mon.base_ability
         and mon.ability.revealed
     ):
-        mon.base_ability = ""
+        mon.base_ability = estimated or ""
 
     if not mon.ability.revealed:
         if is_active:
             mon.ability.unregister_handlers(battle.events, mon)
-        mon.ability = Ability()
-        # 空プレースホルダは「未公開」を表す（GameEffect の既定は revealed=True）
+        mon.ability = Ability(estimated) if estimated else Ability()
+        # 推定値・空プレースホルダとも「未公開」を表す（GameEffect の既定は revealed=True）
         mon.ability.revealed = False
         if is_active:
             mon.ability.register_handlers(battle.events, mon)
 
 
-def _mask_item(battle: Battle, mon: Pokemon, is_active: bool):
+def _mask_item(battle: Battle, mon: Pokemon, is_active: bool,
+               estimated: ItemName | None = None):
     """アイテム情報を隠蔽する。
 
     Args:
         battle: Battle インスタンス（アイテムハンドラ登録の同期に使う）
         mon: Pokemon インスタンス
         is_active: mon が現在場に出ているかどうか
+        estimated: 未公開の持ち物の代わりに入れる推定の持ち物名（None なら持ち物なし）
 
     Note:
         _mask_ability と同様の理由で、mon が場に出ている場合は
@@ -216,18 +279,19 @@ def _mask_item(battle: Battle, mon: Pokemon, is_active: bool):
     if not mon.item.revealed:
         if is_active:
             mon.item.unregister_handlers(battle.events, mon)
-        mon.item = Item()
-        # 空プレースホルダは「未公開」を表す（GameEffect の既定は revealed=True）
+        mon.item = Item(estimated) if estimated else Item()
+        # 推定値・空プレースホルダとも「未公開」を表す（GameEffect の既定は revealed=True）
         mon.item.revealed = False
         if is_active:
             mon.item.register_handlers(battle.events, mon)
 
 
-def _mask_move(mon: Pokemon):
+def _mask_move(mon: Pokemon, estimated: tuple[MoveName, ...] | list[MoveName] | None = None):
     """技情報を隠蔽する。
 
     Args:
         mon: Pokemon インスタンス
+        estimated: 公開済みの技の後ろに補う推定の技名（4つまで。重複は無視）
 
     Note:
         技のリストを作り直すため、そのままだとインデックス情報が壊れてコマンドとの対応関係が壊れてしまう。
@@ -242,6 +306,20 @@ def _mask_move(mon: Pokemon):
             new_moves.append(move)
             new_index = len(new_moves) - 1
             OBSERVED_MOVE_INDEXES[mon][i] = new_index
+
+    # 推定の技を補う（未公開扱い）。インデックスは _mask_command が候補手に使う
+    ESTIMATED_MOVE_INDEXES[mon] = []
+    names = {move.name for move in new_moves}
+    for name in estimated or ():
+        if len(new_moves) >= 4:
+            break
+        if name in names:
+            continue
+        move = Move(name)
+        move.revealed = False
+        new_moves.append(move)
+        names.add(name)
+        ESTIMATED_MOVE_INDEXES[mon].append(len(new_moves) - 1)
 
     mon.moves = new_moves
 
@@ -293,6 +371,24 @@ def _mask_command(battle: Battle, seat: int):
             observed_index = observed_move_indexes[idx]
             new_cmd = cmd.change_index(observed_index)
             commands.append(new_cmd)
+
+    # 推定で補った技・選出の候補手を加える。本来の合法手に通常の技コマンドが
+    # あるとき（技を選べる局面）だけ技を、交代コマンドがあるとき（交代できる
+    # 局面）だけ推定選出の控えへの交代を加える
+    original = state.last_available_commands
+    if any(cmd.is_regular_move for cmd in original):
+        for k in ESTIMATED_MOVE_INDEXES.get(active, ()):
+            cmd = Command.MOVE_0.change_index(k)
+            if cmd not in commands:
+                commands.append(cmd)
+    if any(cmd.is_switch for cmd in original):
+        for i in state.selected_indexes:
+            mon = state.team[i]
+            if mon is active or mon.revealed or not mon.alive:
+                continue
+            cmd = Command.get_switch_command(i)
+            if cmd not in commands:
+                commands.append(cmd)
 
     # 公開状況だけでなく required_command_type でも絞り込む。ここを飛ばすと、
     # 木探索が相手の合法手を総当たりした際に「相手がまだ提出していないはずの

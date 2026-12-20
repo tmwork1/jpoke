@@ -285,6 +285,26 @@ critical_hits = [
 | `copy(reseed=False, copy_logs=True)` | `Battle` インスタンスを複製する。`reseed=True` にすると複製側の `random`/`decision_random` を派生シードで再初期化し、木探索で兄弟ノード間の乱数系列が相関するのを避けられる（複製元の乱数系列は消費されない）。`copy_logs=False` にすると `event_logger`/`command_log`（対戦開始からの全履歴）をdeepcopyせず、複製先に空の新規ログを持たせる（複製元のログには影響しない）。木探索の内部シミュレーションのようにログを参照しない用途では、ターン数に比例して増える全履歴コピーのコストを避けられる。観測（`build_observation()` の結果）を複製した場合も視点とスナップショット利用の状態は引き継がれ、複製先で `step()` を呼んで盤面が進んだ後は相手の合法手もライブ計算される（探索の内部シミュレーションはそのまま `copy()` してよい） |
 | `branch_copier(reseed=False, copy_logs=True)` | 同じ盤面から多数の分岐を作る木探索向け。返り値の `next()` は `copy(reseed, copy_logs)` と同一の盤面・乱数系列を返すが、2回目以降は1回目に作った作業用盤面を保存状態へその場で書き戻して使い回す（新しいオブジェクトを作らないため速い）。返る盤面は毎回同じオブジェクトで次の `next()` で巻き戻されるため、前の分岐の盤面への参照を保持しないこと。`MinimaxPlayer` の探索はこれを使う |
 | `build_observation(observer, copy_logs=True)` | 指定した `observer` 視点で情報を隠蔽した `Battle` の複製を作る（`choose_command()`/`choose_selection()` に渡される盤面）。`command_manager.py`/`turn_controller.py` から毎ターンの行動選択フェーズで呼ばれるホットパス。`copy_logs` の意味は `copy()` と同じで、既定は `True`（ログを引き継ぐ）。方策実装がログを参照する可能性がある汎用の呼び出し経路では既定のまま使うこと。ログを参照しないと分かっている用途（木探索の内部シミュレーション等）でのみ明示的に `copy_logs=False` を指定してコピー負荷を減らせる |
+| `set_observation_estimates(observer, estimates)` | `observer` 視点の観測で隠す相手の情報（性格まじめ・努力値0・未公開の特性/持ち物/技・未登場の選出）を、推定値で埋める。`estimates` は相手 team の index → `ObservationEstimate`。公開済みの情報は上書きしない。`None`/空で登録を消す。観測から作った sim の `copy()` にも引き継がれる |
+
+```python
+from jpoke import ObservationEstimate
+
+# ObservationEstimate(nature=None, evs=None, item=None, ability=None, moves=None, selected=False)
+battle.set_observation_estimates(me, {
+    0: ObservationEstimate(nature="いじっぱり", evs={"atk": 32, "spe": 32}, item="こだわりスカーフ"),
+    # selected=True: 未登場でも観測の選出に残す（交代候補に入り、公開済みが全滅しても決着しない）
+    2: ObservationEstimate(moves=["じしん", "げきりん"], selected=True),
+})
+```
+
+- `evs` は Champions 形式（0〜32）の `list[int]`（6要素）か `dict[Stat, int]`（未指定は0）
+- `moves` は公開済みの技の後ろに4つまで補い、相手が技を選べる局面では最上位の相手候補手に `MOVE_x` として加わる（メガシンカ・テラスタル付きのコマンドは加えない）
+- `selected=True` の個体は選出数 `n_selected` まで公開済みの選出の後ろに足し、相手が交代できる局面では `SWITCH_x` が候補手に加わる
+
+割り込み交代待ちの盤面（探索 sim 内でとんぼがえり等の交代先を選ぶ局面の観測）から `step()` すると、
+割り込みが保留中の席は交代コマンドだけ、保留中でない席は予約が空のとき（観測で隠された相手の
+未行動の枠）だけコマンドを予約し、それ以外は捨てる（検証もしない）。ターン末に残った予約は破棄される。
 
 ```python
 sim = battle.copy(reseed=True, copy_logs=False)
