@@ -68,11 +68,24 @@ for _stone, _forms in MEGA_STONES.items():
     for _base, _mega in _forms.items():
         _MEGA_FORMS.setdefault(_base, {})[_stone] = _mega
 
+# フォルム違い種族（"シャリタツ(そった)" 等）をフォルム接尾辞なしの名前で引くための表。
+# {接尾辞なしの名前: {メガストーン: メガ形態}}。同じストーンで複数フォルムが
+# 該当する場合（ニャオニクス(オス)/(メス)）は pokedex 上で先に現れる側を採る。
+_MEGA_FORMS_BY_SPECIES: dict[str, dict[ItemName, PokemonName]] = {}
+for _base, _forms in _MEGA_FORMS.items():
+    if "(" in _base:
+        _species = _base.split("(", 1)[0]
+        for _stone, _mega in _forms.items():
+            _MEGA_FORMS_BY_SPECIES.setdefault(_species, {}).setdefault(_stone, _mega)
+
 
 def get_mega_base(mega_name: PokemonName) -> tuple[PokemonName, ItemName] | None:
     """メガ形態名から (メガシンカ前の種族名, メガストーン名) を引く。
 
     メガ形態でない名前（未実装のメガ形態を含む）には None を返す。
+    フォルム違い種族のメガ形態では、メガシンカ前の種族名はフォルム接尾辞付きの
+    pokedex 名のまま返す（後方互換。例: "メガシャリタツ" → "シャリタツ(そった)"）。
+    接尾辞なしの名前が欲しい場合は ``name.split("(")[0]`` で落とせる。
 
     例: "メガルカリオZ" → ("ルカリオ", "ルカリオナイトZ")
     """
@@ -83,7 +96,10 @@ def get_mega_forms(name: PokemonName) -> dict[ItemName, PokemonName]:
     """種族名から、取りうるメガ形態を {メガストーン名: メガ形態名} で返す。
 
     メガシンカできない種族には空の dict を返す。戻り値は呼び出しごとの新しい dict。
+    フォルム違い種族は接尾辞なしの名前（"シャリタツ"）でも引ける。接尾辞付きの
+    完全一致を優先し、なければ接尾辞なしの名前で解決する。
 
     例: "リザードン" → {"リザードナイトX": "メガリザードンX", "リザードナイトY": "メガリザードンY"}
     """
-    return dict(_MEGA_FORMS.get(name, {}))
+    forms = _MEGA_FORMS.get(name) or _MEGA_FORMS_BY_SPECIES.get(name, {})
+    return dict(forms)
