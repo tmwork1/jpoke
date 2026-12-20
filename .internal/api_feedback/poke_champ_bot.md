@@ -21,4 +21,5 @@
 - [x] 「メガ形態名 → (ベース種族, メガストーン)」を引く API → `jpoke.get_mega_base(mega_name)` を追加。メガ形態でなければ `None` (2026-12-20)
 - [x] 「種族 → 取りうるメガ形態」を引く API → `jpoke.get_mega_forms(name)` を追加。`{メガストーン: メガ形態}` を返し、メガシンカしない種族は `{}` (2026-12-20)
 - [x] `docs/quick_reference.md` に記載 → 「メガシンカ形態の名前解決」節を追加 (2026-12-20)
-- [ ] poke-champ-bot 側で自前の対応表を `get_mega_base` / `get_mega_forms` に置き換える (ボット側の作業)
+- [x] poke-champ-bot 側で自前の対応表を `get_mega_base` / `get_mega_forms` に置き換える (ボット側の作業) → team_preview.mega_base_of/mega_forms、integrity.can_mega/mark_opp_mega、battle_msg・party/bot_adapter の _base_species を API 委譲に置換、全テスト通過 (日付 2026-12-20)
+- [ ] フォルム違い種族 (シャリタツ) の扱い: `get_mega_base("メガシャリタツ")` は `シャリタツ(そった)` を返し、`get_mega_forms("シャリタツ")` は `{}` (ボットのスプライト名は `シャリタツ`)。フォルム接尾辞なしの名前でも引ければ便利 (ボット側は接尾辞を落として吸収済み)
