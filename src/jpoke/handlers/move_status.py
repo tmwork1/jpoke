@@ -1522,6 +1522,29 @@ def たくわえる_check_can_use(battle: Battle, ctx: AttackContext, value: Any
     return HandlerReturn(value=value)
 
 
+def たこがため_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """たこがための効果: 相手をにげられない状態とたこがため状態にする。
+
+    相手がすでににげられない状態なら失敗し、たこがため状態にもしない。
+    """
+    assert ctx.defender is not None
+    if not battle.volatile_manager.apply(ctx.defender, "にげられない", source=ctx.attacker):
+        return HandlerReturn(value=False)
+    return apply_volatile_to_defender(battle, ctx, value, volatile="たこがため")
+
+
+def たこがため_check_ghost(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """たこがための使用条件チェック: ゴーストタイプのポケモンには効果がない。"""
+    assert ctx.defender is not None
+    if ctx.defender.has_type("ゴースト"):
+        battle.add_event_log(
+            ctx.attacker, LogCode.MOVE_FAILED,
+            payload=FailureLogPayload(move=ctx.move.name, display_reason="たこがため")
+        )
+        return HandlerReturn(value=False, stop_event=True)
+    return HandlerReturn(value=value)
+
+
 def たてこもる_boost_attacker_def(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """たてこもるの効果: 自分のぼうぎょを 2 段階上げる。"""
     return modify_attacker_stats(battle, ctx, value, stats={"def": 2})

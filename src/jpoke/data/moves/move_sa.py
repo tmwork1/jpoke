@@ -766,6 +766,13 @@ MOVES_SA: dict[MoveName, MoveData] = {
         # 詳細は .internal/plan/moves/スケッチ.md 参照（前例: へんしん・ものまね・ゆびをふる）。
         handlers={},
     ),
+    "スターアサルト": MoveData(
+        handlers={
+            Event.ON_DAMAGE_HIT: h.MoveHandler(
+                ha.リチャージ_apply,
+            )
+        }
+    ),
     "スチームバースト": MoveData(
         type="みず",
         category="special",

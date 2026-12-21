@@ -2235,6 +2235,33 @@ def test_スケイルノイズ_命中後にぼうぎょが1段階下がる():
     assert attacker.boosts["def"] == -1
 
 
+def test_スターアサルト_チャンピオンズの威力とPP():
+    """スターアサルト: 威力170・命中100・PP8・非接触（剣盾の威力150から変更）。"""
+    data = MOVES["スターアサルト"]
+    assert (data.type, data.category, data.power, data.accuracy, data.pp) == ("かくとう", "physical", 170, 100, 8)
+    assert "contact" not in data.flags
+
+
+def test_スターアサルト_まもるで防がれた場合はリチャージ状態にならない():
+    battle = t.start_battle(
+        team0=[Pokemon("ネギガナイト", move_names=["スターアサルト"])],
+        team1=[Pokemon("カビゴン")],
+        volatile1={"まもる": 1},
+    )
+    t.run_move(battle, 0)
+    assert not battle.actives[0].has_volatile("リチャージ")
+
+
+def test_スターアサルト_命中後にリチャージ状態が付与される():
+    battle = t.start_battle(
+        team0=[Pokemon("ネギガナイト", move_names=["スターアサルト"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    t.run_move(battle, 0)
+    assert battle.actives[1].hp < battle.actives[1].max_hp
+    assert battle.actives[0].has_volatile("リチャージ")
+
+
 def test_スチームバースト_こおり状態で使うと解凍されて攻撃できる():
     """スチームバースト: こおり状態でも使用でき、使うと解凍される。"""
     battle = t.start_battle(

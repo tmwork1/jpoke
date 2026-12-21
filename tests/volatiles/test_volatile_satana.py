@@ -9,6 +9,9 @@ minimize_enhance_moves = [
     "フライングプレス", "サンダーダイブ"
 ]
 
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+
 
 def test_さわぐ_さわぎだしでねむりを起こす():
     """さわぐ: さわぎだしたとき、場のねむり状態のポケモンが目を覚ます"""
@@ -490,6 +493,86 @@ def test_そらをとぶ_ぼうふうが命中する():
     assert battle.move_executor.move_success
 
 
+def test_たこがため_クリアボディは下がらない():
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス")],
+        team1=[Pokemon("メタグロス", ability_name="クリアボディ")],
+        volatile1={"たこがため": 1},
+    )
+    t.end_turn(battle)
+    assert (battle.actives[1].boosts["def"], battle.actives[1].boosts["spd"]) == (0, 0)
+
+
+def test_たこがため_ターン終了時にぼうぎょととくぼうが1段階ずつ下がり続ける():
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス")],
+        team1=[Pokemon("カビゴン")],
+        volatile1={"たこがため": 1},
+    )
+    mon = battle.actives[1]
+    t.end_turn(battle)
+    assert (mon.boosts["def"], mon.boosts["spd"]) == (-1, -1)
+    t.end_turn(battle)
+    assert (mon.boosts["def"], mon.boosts["spd"]) == (-2, -2)
+    assert mon.has_volatile("たこがため")
+
+
+def test_たこがため_まけんきは下がった能力ごとに発動する():
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス")],
+        team1=[Pokemon("カビゴン", ability_name="まけんき")],
+        volatile1={"たこがため": 1},
+    )
+    t.end_turn(battle)
+    assert battle.actives[1].boosts["atk"] == 4
+
+
+@pytest.mark.parametrize("ability, expected", [("じゅうなん", 0), ("すりぬけ", -1)])
+def test_たこがため_みがわり中は使用者がすりぬけのときだけ下がる(ability, expected):
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス", ability_name=ability)],
+        team1=[Pokemon("カビゴン")],
+        volatile1={"たこがため": 1, "みがわり": 1},
+    )
+    mon = battle.actives[1]
+    t.end_turn(battle)
+    assert (mon.boosts["def"], mon.boosts["spd"]) == (expected, expected)
+    assert mon.has_volatile("たこがため")
+
+
+def test_たこがため_ミラーアーマーでも跳ね返せず下がる():
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス")],
+        team1=[Pokemon("アーマーガア", ability_name="ミラーアーマー")],
+        volatile1={"たこがため": 1},
+    )
+    t.end_turn(battle)
+    assert battle.actives[1].boosts["def"] == -1
+    assert battle.actives[0].boosts["def"] == 0
+
+
+def test_たこがため_使用者が交代すると解除():
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス"), Pokemon("ピカチュウ")],
+        team1=[Pokemon("カビゴン")],
+        volatile1={"たこがため": 1},
+    )
+    t.run_switch(battle, 0, 1)
+    assert not battle.actives[1].has_volatile("たこがため")
+
+
+def test_たこがため_使用者が瀕死なら下がらず解除():
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス"), Pokemon("ピカチュウ")],
+        team1=[Pokemon("カビゴン")],
+        volatile1={"たこがため": 1},
+    )
+    battle.modify_hp(battle.actives[0], v=-battle.actives[0].hp)
+    t.end_turn(battle)
+    assert battle.actives[1].boosts["def"] == 0
+    assert not battle.actives[1].has_volatile("たこがため")
+
+
 def test_タールショット_ほのお以外は変化しない():
     battle = t.start_battle(team1=[Pokemon("ピカチュウ")],
                             team0=[Pokemon("ピカチュウ", move_names=["たいあたり"])],
@@ -954,7 +1037,3 @@ def test_のろい_交代で解除():
     assert mon.has_volatile("のろい")
     t.run_switch(battle, 0, 1)
     assert not mon.has_volatile("のろい")
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])

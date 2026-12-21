@@ -69,6 +69,63 @@ def test_たくわえる_まもるで防がれない():
     assert attacker.boosts["spd"] == 1
 
 
+def test_たこがため_ゴーストタイプには失敗():
+    """たこがため: ゴーストタイプはにげられない状態にもたこがため状態にもならない"""
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス", move_names=["たこがため"])],
+        team1=[Pokemon("ゲンガー")],
+    )
+    t.run_move(battle, 0)
+    assert not battle.move_executor.move_success
+    assert not battle.actives[1].has_volatile("にげられない")
+    assert not battle.actives[1].has_volatile("たこがため")
+
+
+def test_たこがため_すでににげられない状態なら失敗():
+    """たこがため: 相手がすでににげられない状態なら失敗し、たこがため状態にもならない"""
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス", move_names=["たこがため"])],
+        team1=[Pokemon("カビゴン")],
+        volatile1={"にげられない": 1},
+    )
+    t.run_move(battle, 0)
+    assert not battle.move_executor.move_success
+    assert not battle.actives[1].has_volatile("たこがため")
+
+
+def test_たこがため_にげられない状態とたこがため状態を付与する():
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス", move_names=["たこがため"])],
+        team1=[Pokemon("カビゴン"), Pokemon("ピカチュウ")],
+    )
+    t.run_move(battle, 0)
+    assert battle.actives[1].has_volatile("たこがため")
+    assert not battle.query.can_switch(battle.players[1])
+
+
+def test_たこがため_マジックコートで跳ね返されない():
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス", move_names=["たこがため"])],
+        team1=[Pokemon("カビゴン")],
+        volatile1={"マジックコート": 1},
+    )
+    t.run_move(battle, 0)
+    assert not battle.actives[0].has_volatile("たこがため")
+    assert battle.actives[1].has_volatile("たこがため")
+
+
+@pytest.mark.parametrize("volatile", ["まもる", "みがわり"])
+def test_たこがため_まもるとみがわりで防がれる(volatile):
+    battle = t.start_battle(
+        team0=[Pokemon("オトスパス", move_names=["たこがため"])],
+        team1=[Pokemon("カビゴン")],
+        volatile1={volatile: 1},
+    )
+    t.run_move(battle, 0)
+    assert not battle.actives[1].has_volatile("にげられない")
+    assert not battle.actives[1].has_volatile("たこがため")
+
+
 def test_たてこもる_ぼうぎょ2段階上がる():
     """たてこもる: 使用すると自分のぼうぎょランクが2段階上がる"""
     battle = t.start_battle(
