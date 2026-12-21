@@ -19,6 +19,9 @@ MULTI_TYPE_PLATE_CASES = [
     if plate_item_name in ITEMS
 ]
 
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+
 
 def test_マイティチェンジ_だっしゅつボタンの交代でも変化する():
     """マイティチェンジ: だっしゅつボタンによる割り込み交代でも発動する。"""
@@ -834,6 +837,17 @@ def test_ミラーアーマー_反射成功時に特性バーが出る():
     assert len(triggered) == 1
 
 
+def test_ミラーアーマー_発生源の無い低下は反射せずそのまま受ける():
+    """ミラーアーマー: source の無い低下（盤面再現での modify_stats 等）は例外にせず適用する。"""
+    battle = t.start_battle(
+        team0=[Pokemon("アーマーガア", ability_name="ミラーアーマー")],
+        team1=[Pokemon("カビゴン")],
+    )
+    ally, foe = battle.actives
+    assert battle.modify_stats(ally, {"def": -1, "atk": 1}) == {"def": -1, "atk": 1}
+    assert not any(foe.boosts.values())
+
+
 def test_ミラーアーマー_相手が最低ランクのときは特性バーが出ない():
     """ミラーアーマー: 反射先（相手）が既に最低ランクで実際には変化しない場合、
     特性バーは出ずにランクが変わらない旨のメッセージだけが出る
@@ -1637,7 +1651,3 @@ def test_もらいび_非ほのお技は強化されない():
     # ほのお技は1.5倍
     t.run_move(battle, 0, move_idx=1)
     assert battle.damage_calculator.power_modifier == 6144
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])

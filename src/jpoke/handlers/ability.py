@@ -4376,10 +4376,15 @@ def ミラクルスキン_reduce_accuracy(battle: Battle, ctx: AttackContext, va
 
 
 def ミラーアーマー_reflect_stat_drop(battle: Battle, ctx: EventContext, value: dict) -> HandlerReturn:
-    """ミラーアーマー特性: 相手由来の能力ランク低下を反射する。"""
+    """ミラーアーマー特性: 相手由来の能力ランク低下を反射する。
+
+    発生源の無い低下（source=None。`Battle.modify_stats` の直接呼び出し・ルームサービス等）は
+    跳ね返す相手がいないため、そのまま受ける。たこがため状態による低下も跳ね返せない。
+    """
     if (
-        not ctx.is_foe_target()
-        or ctx.stat_change_reason == "ミラーアーマー"
+        ctx.source is None
+        or not ctx.is_foe_target()
+        or ctx.stat_change_reason in ("ミラーアーマー", "たこがため")
     ):
         return HandlerReturn(value=value)
 

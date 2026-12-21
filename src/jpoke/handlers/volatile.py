@@ -855,6 +855,35 @@ def ソーラーブレード_remove_volatile(battle: Battle, ctx: EventContext, 
     return remove_volatile(battle, ctx, value, volatile="ソーラーブレード")
 
 
+def たこがため_lower_def_spd(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:
+    """たこがため状態のターン終了時効果: ぼうぎょ・とくぼうを1段階ずつ下げる。
+
+    使用者（現在の相手）が瀕死なら、下げずに解除する（`バインド_damage` と同じ理由）。
+    みがわり状態の間は下がらないが、状態は続く。使用者の特性がすりぬけなら
+    みがわりを無視して下げる。
+    """
+    from jpoke.core.context import EventContext  # 循環importを避けるための遅延import
+
+    mon = ctx.source
+    foe = battle.foe(mon)
+    if foe.fainted:
+        battle.volatile_manager.remove(mon, "たこがため")
+        return HandlerReturn(value=value)
+    if (
+        mon.has_volatile("みがわり")
+        and not EventContext(source=foe, target=mon).can_bypass_status_guard(battle)
+    ):
+        return HandlerReturn(value=value)
+    battle.modify_stats(mon, {"def": -1, "spd": -1}, source=foe, reason="たこがため")
+    return HandlerReturn(value=value)
+
+
+def たこがため_remove(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:
+    """たこがため状態の解除処理（使用者が場を離れたときに解除する）"""
+    battle.volatile_manager.remove(battle.foe(ctx.source), "たこがため")
+    return HandlerReturn(value=value)
+
+
 def タールショット_boost_fire(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """タールショット状態でほのお技のタイプ相性補正を2倍にする。
 

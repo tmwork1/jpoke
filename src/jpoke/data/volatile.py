@@ -551,6 +551,19 @@ VOLATILES: dict[str, VolatileData] = {
         # Volatileではカウントの管理のみ行い、実際の効果は技のハンドラ側で処理
         handlers={}
     ),
+    "たこがため": VolatileData(
+        handlers={
+            Event.ON_TURN_END: h.VolatileHandler(
+                h.たこがため_lower_def_spd,
+                subject_spec="source:self",
+                priority=100,
+            ),
+            Event.ON_SWITCH_OUT: h.VolatileHandler(
+                h.たこがため_remove,
+                subject_spec="source:foe",
+            ),
+        }
+    ),
     "タールショット": VolatileData(
         handlers={
             Event.ON_CALC_DEF_TYPE_MODIFIER: h.VolatileHandler(

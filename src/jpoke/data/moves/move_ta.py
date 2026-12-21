@@ -60,6 +60,18 @@ MOVES_TA: dict[MoveName, MoveData] = {
             ),
         }
     ),
+    "たこがため": MoveData(
+        flags={"unreflectable"},
+        handlers={
+            Event.ON_TRY_MOVE_2: h.MoveHandler(
+                hs.たこがため_check_ghost,
+                priority=120,  # turn.md: ON_TRY_MOVE_2 priority 120 (ゴーストタイプ: にげられない無効)
+            ),
+            Event.ON_STATUS_HIT: h.MoveHandler(
+                hs.たこがため_apply,
+            ),
+        }
+    ),
     "たたきつける": MoveData(
         type="ノーマル",
         category="physical",
