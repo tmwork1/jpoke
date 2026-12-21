@@ -15,8 +15,8 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 ## 変更履歴
 
-- [ ] 2026-12-21 feature/bot-feedback-search: `core/battle.py` `Battle.step` / `_filter_resume_commands`: 割り込み交代待ちからの再開 step は、保留中の席は交代だけ・保留中でない席は予約が空のときだけ予約し、他は検証せず捨てる (再開時のみ空 commands を許す)
-- [ ] 2026-12-21 feature/bot-feedback-search: `core/turn_controller.py` `_run_switch_phase` / `_run_move_phase` / `step`: 割り込み解決後に未消費の交代を実行、観測由来の盤面で予約の無い行動枠は飛ばす、ターン末に残り予約を破棄
-- [ ] 2026-12-21 feature/bot-feedback-search: 公開 API `Battle.set_observation_estimates` / `ObservationEstimate` と `core/observation_builder.py` の推定値埋め (copy で引き継ぎ、`selected=True` で未登場個体を選出に残す)
-- [ ] 2026-12-21 feature/bot-feedback-misc: `core/battle.py` `Battle.calc_damages`: 攻撃側が場に出ていなければ、技・持ち物によらず ValueError (従来は威力0になる経路、持ち物なしのなげつける・変化技で `[0]` を返していた)
-- [ ] 2026-12-21 feature/bot-feedback-misc: `data/megaevol.py` `get_mega_forms`: フォルム違い種族を接尾辞なしの名前でも引ける (`シャリタツ` → `{シャリタツナイト: メガシャリタツ}`。既存の戻り値は不変。`get_mega_base` も不変)
+- [x] 2026-12-21 feature/bot-feedback-search: `core/battle.py` `Battle.step` / `_filter_resume_commands`: 割り込み交代待ちからの再開 step は、保留中の席は交代だけ・保留中でない席は予約が空のときだけ予約し、他は検証せず捨てる (再開時のみ空 commands を許す)
+- [x] 2026-12-21 feature/bot-feedback-search: `core/turn_controller.py` `_run_switch_phase` / `_run_move_phase` / `step`: 割り込み解決後に未消費の交代を実行、観測由来の盤面で予約の無い行動枠は飛ばす、ターン末に残り予約を破棄
+- [x] 2026-12-21 feature/bot-feedback-search: 公開 API `Battle.set_observation_estimates` / `ObservationEstimate` と `core/observation_builder.py` の推定値埋め (copy で引き継ぎ、`selected=True` で未登場個体を選出に残す)
+- [x] 2026-12-21 feature/bot-feedback-misc: `core/battle.py` `Battle.calc_damages`: 攻撃側が場に出ていなければ、技・持ち物によらず ValueError (従来は威力0になる経路、持ち物なしのなげつける・変化技で `[0]` を返していた)
+- [x] 2026-12-21 feature/bot-feedback-misc: `data/megaevol.py` `get_mega_forms`: フォルム違い種族を接尾辞なしの名前でも引ける (`シャリタツ` → `{シャリタツナイト: メガシャリタツ}`。既存の戻り値は不変。`get_mega_base` も不変)
