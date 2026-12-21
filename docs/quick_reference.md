@@ -200,11 +200,12 @@ power = battle.calc_move_power(attacker, defender, "けたぐり")
 |---|---|
 | `modify_hp(target, v=0, r=0, source=None, reason="")` | HPを変更する。`v`（固定量）と `r`（最大HPに対する割合、-1.0〜1.0）は同時指定不可 |
 | `faint(target, source=None, reason="")` | 対象を即座にひんしにする（`modify_hp(v=-target.max_hp)` の薄いラッパー） |
-| `modify_stats(target, stats, source=None, reason="")` | 複数の能力ランクを同時に変更する |
-| `set_ailment(target, name, count=None, source=None, overwrite=True)` | 状態異常を直接付与する。既定では既存の状態異常があれば上書きするが、タイプ免疫（ほのおタイプへの「やけど」等）やON_BEFORE_APPLY_AILMENT（不眠等の特性による無効化）の判定は通常の付与と同様に行う（これらで阻まれると戻り値`False`で付与されない）。`overwrite=False` にすると既に状態異常があるだけで付与に失敗する |
+| `modify_stats(target, stats, source=None, reason="")` | 複数の能力ランクを同時に変更する（加算。まけんき・しろいハーブ等が通常どおり発動する） |
+| `set_boosts(target, boosts)` | 能力ランクを指定した値そのものにする。イベント・ログなし。全能力をまとめて設定し、`boosts` に無い能力は0になる。`hp`・不明な能力名・-6〜+6の範囲外は `ValueError` |
+| `set_ailment(target, name, count=None, source=None, overwrite=True, force=False)` | 状態異常を直接付与する。既定では既存の状態異常があれば上書きするが、タイプ免疫（ほのおタイプへの「やけど」等）やON_BEFORE_APPLY_AILMENT（不眠等の特性による無効化）の判定は通常の付与と同様に行う（これらで阻まれると戻り値`False`で付与されない）。`overwrite=False` にすると既に状態異常があるだけで付与に失敗する。`force=True` は無効化の判定・イベント・ログなしでそのまま差し替える（`name=""` で解除） |
 | `set_volatile(target, name, count=None, source=None)` | 揮発性状態（やどりぎのタネ等）を直接付与する（既に同じ揮発性状態がある場合は失敗） |
-| `set_weather(name, count=5)` | 天候を直接発動する |
-| `set_terrain(name, count=5)` | 地形を直接発動する |
+| `set_weather(name, count=5, overwrite=False)` | 天候を直接発動する。`overwrite=True` は同じ天候が既に有効なとき残りターン数を `count` に合わせる |
+| `set_terrain(name, count=5, overwrite=False)` | 地形を直接発動する。`overwrite` は `set_weather` と同じ |
 | `activate_global_field(name, count)` | グローバルフィールド効果（じゅうりょく・トリックルーム等）を直接発動する |
 | `activate_side_field(player, name, count)` | 指定プレイヤーのサイドフィールド効果（リフレクター・ステルスロック等）を直接発動する |
 | `gain_item(target, name)` | 持ち物を持たないポケモンに新規で持たせる（既に持ち物を持っている場合は失敗） |
@@ -226,6 +227,18 @@ battle.faint(defender)
 battle.gain_item(defender, "たべのこし")     # 持ち物なし → 新規で持たせる
 battle.set_item(defender, "きあいのタスキ")  # 現在の持ち物に関わらず直接差し替える
 battle.remove_item(defender)                 # 取り外す
+```
+
+#### 既知の盤面を再現する（bot の画面同期など）
+
+画面で確定した値は特性・持ち物の発動が終わった後の値なので、発動を伴わない API で写す。
+`battle.start()` で登場時の特性（いかく等）が発動したぶんも、最後に `set_boosts` を呼べば画面の値に揃う。
+
+```python
+battle.start()
+battle.set_ailment(mon, "まひ", force=True)            # ラムのみ・じゅうなん等を働かせない
+battle.set_weather("あめ", 3, overwrite=True)          # あめふらしで既に雨でも残り3ターンにする
+battle.set_boosts(mon, {"atk": -1})                    # 場の効果（シード等）を設定した後、最後に呼ぶ
 ```
 
 #### `set_*` と `activate_*` の使い分け

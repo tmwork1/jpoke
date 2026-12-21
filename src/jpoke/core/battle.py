@@ -22,6 +22,7 @@ from jpoke.types import BattlePhase, Stat, StatChangeReason, GlobalFieldName, \
 from jpoke.enums import Event, Command, LogCode
 from jpoke.exceptions import InvalidCommandError, InvalidPhaseError
 from jpoke.utils import fast_copy
+from jpoke.utils.constants import STATS, STAT_RANK_MAX, STAT_RANK_MIN
 
 from jpoke.model.pokemon import Pokemon
 from jpoke.model.move import Move
@@ -1555,6 +1556,36 @@ class Battle:
         """
         return self.status_manager.modify_stats(target, stats, source=source, reason=reason)
 
+    def set_boosts(self, target: Pokemon, boosts: Mapping[Stat, int]) -> None:
+        """能力ランクを指定した値そのものにする（既知の盤面の再現用）。
+
+        `modify_stats` は変化量を加算し、まけんき・あまのじゃく・しろいきり・クリアボディ・
+        びんじょう・しろいハーブ等を通常どおり発動させる。画面などで確定済みのランクを
+        盤面に写すときは、それらの発動は既に終わっているため本メソッドを使う。
+        イベントの発火・ログの記録・「このターンにランクが変わった」フラグの更新は行わない。
+
+        全能力（命中率・回避率を含む）をまとめて設定する。`boosts` に無い能力は 0 になる。
+
+        Args:
+            target: 対象のポケモン
+            boosts: 能力とランク（-6〜+6）の辞書（例: {"atk": 2, "evasion": -1}）
+
+        Raises:
+            ValueError: 能力名が不正（"hp" を含む）、またはランクが -6〜+6 の範囲外の場合。
+                このとき対象のランクは変更されない。
+        """
+        new_boosts: dict[Stat, int] = {stat: 0 for stat in STATS}
+        for stat, value in boosts.items():
+            if stat == "hp" or stat not in new_boosts:
+                raise ValueError(f"能力ランクを設定できない能力名です: {stat!r}")
+            if not STAT_RANK_MIN <= value <= STAT_RANK_MAX:
+                raise ValueError(
+                    f"能力ランクは{STAT_RANK_MIN}から+{STAT_RANK_MAX}の範囲で"
+                    f"指定してください: {stat}={value}"
+                )
+            new_boosts[stat] = value
+        target.boosts = new_boosts
+
     def transform(self, source: Pokemon, target: Pokemon) -> None:
         """source を target の姿にコピーする（へんしん・かわりもの共有API）。
 
@@ -1611,7 +1642,8 @@ class Battle:
                     name: AilmentName,
                     count: int | None = None,
                     source: Pokemon | None = None,
-                    overwrite: bool = True) -> bool:
+                    overwrite: bool = True,
+                    force: bool = False) -> bool:
         """状態異常を直接付与する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*` 系（本メソッド・`set_volatile`/`set_weather`/`set_terrain`）は、対象に
@@ -1634,10 +1666,17 @@ class Battle:
                 参照するハンドラの検証に使う）
             overwrite: False の場合、既に状態異常があれば付与に失敗する
                 （デフォルトTrueで既存の状態異常を上書き）
+            force: True の場合、画面などで確定済みの状態異常をそのまま写す（既知の盤面の再現用）。
+                タイプ・特性による無効化の判定、イベントの発火（ラムのみ・シンクロ等の発動）、
+                ログの記録を行わず、既存の状態異常は常に上書きする。`name=""` で状態異常なしにする。
+                `source`・`overwrite` は無視する
 
         Returns:
-            bool: 付与に成功した場合True
+            bool: 付与に成功した場合True（`force=True` では状態異常が変わった場合True。
+                瀕死の対象、同じ状態異常の指定では常にFalse）
         """
+        if force:
+            return self.ailment_manager.force(target, name, count=count)
         return self.ailment_manager.apply(target, name, count=count, source=source, overwrite=overwrite)
 
     def set_volatile(self,
@@ -1660,7 +1699,7 @@ class Battle:
         """
         return self.volatile_manager.apply(target, name, count=count, source=source)
 
-    def set_weather(self, name: WeatherName, count: int = 5) -> bool:
+    def set_weather(self, name: WeatherName, count: int = 5, overwrite: bool = False) -> bool:
         """天候を直接発動する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*`/`activate_*` の動詞の使い分けは `set_ailment` のdocstringを参照。
@@ -1675,13 +1714,17 @@ class Battle:
         Args:
             name: 天候名
             count: 持続ターン数
+            overwrite: True の場合、同じ天候が既に有効なら残りターン数を `count` に合わせる
+                （既知の盤面の再現用。イベント・ログなし。強天候の優先度は通常どおり）
 
         Returns:
-            bool: 発動に成功した場合True
+            bool: 発動に成功した場合True（残りターン数を合わせた場合を含む）
         """
+        if overwrite and self.weather_manager.refresh(name, count):
+            return True
         return self.weather_manager.apply(name, count)
 
-    def set_terrain(self, name: TerrainName, count: int = 5) -> bool:
+    def set_terrain(self, name: TerrainName, count: int = 5, overwrite: bool = False) -> bool:
         """地形を直接発動する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*`/`activate_*` の動詞の使い分けは `set_ailment` のdocstringを参照。
@@ -1691,10 +1734,14 @@ class Battle:
         Args:
             name: 地形名
             count: 持続ターン数
+            overwrite: True の場合、同じ地形が既に有効なら残りターン数を `count` に合わせる
+                （既知の盤面の再現用。イベント・ログなし）
 
         Returns:
-            bool: 発動に成功した場合True
+            bool: 発動に成功した場合True（残りターン数を合わせた場合を含む）
         """
+        if overwrite and self.terrain_manager.refresh(name, count):
+            return True
         return self.terrain_manager.apply(name, count)
 
     def activate_global_field(self, name: GlobalFieldName, count: int) -> bool:

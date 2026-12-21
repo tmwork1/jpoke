@@ -221,6 +221,23 @@ class ExclusiveFieldManager(BaseFieldManager[T]):
             self.tick_down_current()
         return True
 
+    def refresh(self, name: T, count: int) -> bool:
+        """指定した効果が既に有効なら、残りターン数だけを直接書き換える（イベント・ログなし）。
+
+        Args:
+            name: フィールド名
+            count: 残りターン数
+
+        Returns:
+            bool: 書き換えた場合True（その効果が有効でない場合はFalse）
+        """
+        if self.current_name != name or not self.current.is_active:
+            return False
+        if count <= 0:
+            raise ValueError("フィールドの持続ターン数は1以上でなければなりません。")
+        self.current.count = count
+        return True
+
     def remove(self) -> bool:
         """現在のフィールド効果を解除する。
 
