@@ -143,6 +143,28 @@ class AilmentManager:
         self._events.emit(Event.ON_APPLY_AILMENT, apply_ctx, resolved_name)
         return True
 
+    def force(self, target: Pokemon, name: AilmentName, count: int | None = None) -> bool:
+        """状態異常を、無効化の判定・イベント・ログなしで直接差し替える。
+
+        `Battle.set_ailment(force=True)` の実装。既知の盤面の再現用。
+
+        Args:
+            target: 対象のポケモン
+            name: 状態異常名（空文字列で状態異常なし）
+            count: 継続ターン数（ねむりは省略時に `apply` と同じ規則で決定）
+
+        Returns:
+            bool: 状態異常が変わった場合True（瀕死の対象、同じ状態異常の指定はFalse）
+        """
+        if target.fainted or name == target.ailment.name:
+            return False
+        if name == "ねむり" and count is None:
+            count = 2 if self.battle.random.random() < 1 / 3 else 3
+        target.ailment.unregister_handlers(self._events, target)
+        target.ailment = Ailment(name, count=count)
+        target.ailment.register_handlers(self._events, target)
+        return True
+
     def _can_apply_by_type(self,
                            ailment: AilmentName,
                            target: Pokemon,

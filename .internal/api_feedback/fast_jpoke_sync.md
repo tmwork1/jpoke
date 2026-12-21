@@ -15,6 +15,7 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 ## 変更履歴
 
+- [ ] 2026-12-22 feature/bot-feedback-set-boosts: 公開 API `Battle.set_boosts(target, boosts)` を追加（全能力のランクを絶対値で設定、イベント・ログなし）、`Battle.set_ailment` に `force`、`Battle.set_weather` / `set_terrain` に `overwrite` を追加（既定の挙動は不変）
 - [ ] 2026-12-22 feature/bot-feedback-unsupported: `data/moves/`・`data/volatile.py`: 技スターアサルト・たこがため、揮発状態たこがため、`StatChangeReason` の `たこがため` を追加（`MOVES` の件数・並びが変わるので、ゆびをふるの抽選候補も変わる）
 - [ ] 2026-12-22 feature/bot-feedback-unsupported: `handlers/ability.py` `ミラーアーマー_reflect_stat_drop`: 発生源の無い（`source=None`）低下と、たこがため状態による低下は跳ね返さずそのまま受ける（`source=None` は従来 AttributeError）
 - [x] 2026-12-21 feature/bot-feedback-search: `core/battle.py` `Battle.step` / `_filter_resume_commands`: 割り込み交代待ちからの再開 step は、保留中の席は交代だけ・保留中でない席は予約が空のときだけ予約し、他は検証せず捨てる (再開時のみ空 commands を許す)

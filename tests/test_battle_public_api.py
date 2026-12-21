@@ -137,3 +137,118 @@ def test_active_side_fields_非アクティブなFieldが混ざらない():
     # 設置していないフィールドが1つでもあれば全件より返り値の方が少なくなる
     assert len(fields) < len(battle.get_side(battle.players[0]).fields)
     assert all(f.name != "" for f in fields)
+
+
+def test_set_ailment_forceで入れた状態異常はターン末に働き空文字列で消せる():
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    battle.set_ailment(mon, "まひ", force=True)
+    battle.set_ailment(mon, "どく", force=True)
+    t.end_turn(battle)
+    assert mon.hp == mon.max_hp - mon.max_hp // 8
+    hp = mon.hp
+
+    assert battle.set_ailment(mon, "", force=True)
+    t.end_turn(battle)
+
+    assert (mon.ailment.name, mon.hp) == ("", hp)
+
+
+@pytest.mark.parametrize("species, ability, item, ailment", [
+    ("カビゴン", "", "ラムのみ", "まひ"),
+    ("カビゴン", "めんえき", "", "もうどく"),
+    ("ハガネール", "", "", "どく"),
+])
+def test_set_ailment_forceは無効化や回復を働かせずそのまま入る(species: str, ability: str, item: str, ailment):
+    battle = t.start_battle(
+        team0=[Pokemon(species, ability_name=ability, item_name=item)], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    n_logs = len(battle.event_logger.logs)
+
+    assert battle.set_ailment(mon, ailment, force=True)
+
+    assert (mon.ailment.name, mon.item.name) == (ailment, item)
+    assert len(battle.event_logger.logs) == n_logs
+
+
+def test_set_boosts_しろいきり状態でも指定値が入る():
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")], side0={"しろいきり": 5})
+
+    battle.set_boosts(battle.actives[0], {"def": -1})
+
+    assert battle.actives[0].boosts["def"] == -1
+
+
+@pytest.mark.parametrize("boosts", [{"atk": 7}, {"atk": -7}, {"hp": 1}, {"acc": 1}])
+def test_set_boosts_不正な指定はValueErrorでランクは変わらない(boosts: dict):
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    battle.set_boosts(mon, {"def": 1})
+
+    with pytest.raises(ValueError):
+        battle.set_boosts(mon, {"spe": 1, **boosts})
+
+    assert (mon.boosts["def"], mon.boosts["spe"]) == (1, 0)
+
+
+def test_set_boosts_指定しない能力は0に戻る():
+    """登場時のいかく等で既に変わっているランクも、指定した値に揃う"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン")], team1=[Pokemon("ギャラドス", ability_name="いかく")])
+    mon = battle.actives[0]
+    assert mon.boosts["atk"] == -1
+
+    battle.set_boosts(mon, {"spe": 1})
+
+    assert (mon.boosts["atk"], mon.boosts["spe"]) == (0, 1)
+
+
+@pytest.mark.parametrize("ability, item", [
+    ("まけんき", ""),
+    ("かちき", ""),
+    ("あまのじゃく", ""),
+    ("たんじゅん", ""),
+    ("クリアボディ", ""),
+    ("ミラーアーマー", ""),
+    ("", "しろいハーブ"),
+    ("", "だっしゅつパック"),
+    ("", "クリアチャーム"),
+])
+def test_set_boosts_特性や持ち物を働かせず指定値がそのまま入る(ability: str, item: str):
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", ability_name=ability, item_name=item), Pokemon("ピカチュウ")],
+        team1=[Pokemon("カビゴン", ability_name="びんじょう")],
+    )
+    mon, foe = battle.actives
+    n_logs = len(battle.event_logger.logs)
+
+    battle.set_boosts(mon, {"def": -1, "atk": 2, "accuracy": -6, "evasion": 6})
+
+    assert mon.boosts == {"hp": 0, "atk": 2, "def": -1, "spa": 0, "spd": 0, "spe": 0,
+                          "accuracy": -6, "evasion": 6}
+    assert all(v == 0 for v in foe.boosts.values())
+    assert mon.item.name == item
+    assert battle.actives[0] is mon
+    assert not mon.stat_lowered_this_turn
+    assert len(battle.event_logger.logs) == n_logs
+
+
+def test_set_terrain_overwriteは同じ地形の残りターンを合わせる():
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    battle.set_terrain("エレキフィールド", 5)
+
+    assert battle.set_terrain("エレキフィールド", 2, overwrite=True)
+    assert (battle.terrain.name, battle.terrain.count) == ("エレキフィールド", 2)
+
+
+def test_set_weather_overwriteは同じ天候の残りターンを合わせる():
+    battle = t.start_battle(
+        team0=[Pokemon("ペリッパー", ability_name="あめふらし")], team1=[Pokemon("カビゴン")])
+    assert not battle.set_weather("あめ", 2)
+    assert battle.weather.count == 5
+
+    assert battle.set_weather("あめ", 2, overwrite=True)
+    assert battle.weather.count == 2
+    assert battle.set_weather("はれ", 3, overwrite=True)
+    assert (battle.weather.name, battle.weather.count) == ("はれ", 3)
