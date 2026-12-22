@@ -13,6 +13,11 @@ def _pre_mega_forme(mega_forme: str) -> str:
     return "-".join(parts)
 
 
+# メガ形態 -> メガシンカ前のフォルム名 (formeからの推定を上書きする)。
+# フラエッテはえいえんのはな (フラエッテ(えいえん)) だけがメガシンカできる。
+_PRE_MEGA_OVERRIDES: dict[PokemonName, PokemonName] = {"メガフラエッテ": "フラエッテ(えいえん)"}
+
+
 def _build_mega_stones() -> dict[ItemName, dict[PokemonName, PokemonName]]:
     """pokedex.jsonのrequiredItem・forme・numから、メガストーンと
     {メガシンカ前のフォルム: メガ後のフォルム} の対応表を再構築する。
@@ -40,7 +45,7 @@ def _build_mega_stones() -> dict[ItemName, dict[PokemonName, PokemonName]]:
             continue
         candidates = by_num[entry["num"]]
         pre_forme = _pre_mega_forme(mega_forme)
-        pre_form = next(
+        pre_form = _PRE_MEGA_OVERRIDES.get(mega_name) or next(
             (n for n, e in candidates if e.get("forme", "") == pre_forme),
             None,
         )
@@ -79,12 +84,15 @@ for _base, _forms in _MEGA_FORMS.items():
             _MEGA_FORMS_BY_SPECIES.setdefault(_species, {}).setdefault(_stone, _mega)
 
 
-# リージョンフォーム (括弧内がこれで始まる) は同種族でもメガシンカできない
-# (メガシンカできるのは無印のみ。"ヤドラン(ガラル)" "ライチュウ(アローラ)" など)。
+# 括弧内がこれで始まる/含むフォームは同種族でもメガシンカできない。
+# リージョンフォーム (メガシンカできるのは無印のみ: "ヤドラン(ガラル)" "ライチュウ(アローラ)" など)
+# と、対戦中の一時的な姿 (キョダイ・テラスタル)。
 _REGIONAL_SUFFIXES = ("アローラ", "ガラル", "ヒスイ", "パルデア")
+_NON_MEGA_FORM_WORDS = ("キョダイ", "テラスタル")
 
-# 一般則の個別例外 (データ駆動)。括弧付きフォーム名 -> メガシンカの種族名 (None でメガ不可)。
-_FORM_MEGA_OVERRIDES: dict[str, str | None] = {}
+# 一般則の個別例外 (データ駆動)。フォーム名 -> メガシンカの種族名 (None でメガ不可)。
+# フラエッテは無印だけメガ不可 ((えいえん) は MEGA_STONES の base なので完全一致で引ける)。
+_FORM_MEGA_OVERRIDES: dict[str, str | None] = {"フラエッテ": None}
 
 
 def get_mega_base(mega_name: PokemonName) -> tuple[PokemonName, ItemName] | None:
@@ -107,7 +115,8 @@ def get_mega_forms(name: PokemonName) -> dict[ItemName, PokemonName]:
     フォルム違い種族は接尾辞なしの名前（"シャリタツ"）でも、全フォーム
     （"シャリタツ(たれた)" "フラエッテ(えいえん)" など）でも引ける。完全一致を優先し、
     なければ接尾辞を外した種族名で解決する。リージョンフォーム（アローラ・ガラル・
-    ヒスイ・パルデア）はメガシンカできないので空を返す。
+    ヒスイ・パルデア）とキョダイ・テラスタル姿はメガシンカできないので空を返す。
+    フラエッテは (えいえん) のみメガシンカできる。
 
     例: "リザードン" → {"リザードナイトX": "メガリザードンX", "リザードナイトY": "メガリザードンY"}
     """
@@ -119,7 +128,7 @@ def get_mega_forms(name: PokemonName) -> dict[ItemName, PokemonName]:
         species, sep, suffix = name.partition("(")
         if not sep:
             forms = _MEGA_FORMS_BY_SPECIES.get(name)
-        elif not suffix.startswith(_REGIONAL_SUFFIXES):
+        elif not (suffix.startswith(_REGIONAL_SUFFIXES) or any(w in suffix for w in _NON_MEGA_FORM_WORDS)):
             # 括弧付きのフォーム名 ("シャリタツ(たれた)" "フラエッテ(えいえん)") は
             # 同じ種族のメガシンカを引き継ぐ。リージョンフォームは対象外。
             forms = _MEGA_FORMS.get(species) or _MEGA_FORMS_BY_SPECIES.get(species)
