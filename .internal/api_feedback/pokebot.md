@@ -46,3 +46,26 @@ offline_eval の DecisionPlayer は jpoke のまま)。jpoke 側に残る要望:
   (推定で補った個体) に `selected=True` を付ければよい (2026-12-21)
 - [x] 控えのなげつける: 持ち物なしで `calc_damages` が `[0]` を返す (他の技は ValueError)。挙動を揃えたい → `Battle.calc_damages` は攻撃側が場に出ていなければ常に ValueError に統一 (他の技が ValueError だったのは相手特定 `foe` の失敗のため。威力0の早期 `[0]` が先に効く経路だけが例外だった)。テスト追加 (2026-12-21)
 - [x] jpoke を更新したら fast-jpoke の codegen と差分テストを再実行する運用 (jpoke 側の変更点を通知する仕組みが欲しい) → `.internal/api_feedback/fast_jpoke_sync.md` に fast-jpoke 追従が必要な変更を 1 行ずつ記録する運用を追加 (README に追記)。fast-jpoke 側は `[ ]` 行を拾って反映後 `[x]` にする (2026-12-21)
+
+## 変化技 (補助技) の評価と探索盤面 (2026-12-21)
+
+背景: bot の行動選択は葉の評価が HP 割合差だけで、ステロ・壁・あくび・積みが常にほぼ 0 点 (設計書 `poke-champ-bot/docs/reports/status-move-eval-design-2026-12-21.md`)。
+bot 側で状態ベースの将来価値 Φ を Python 参照実装 (jpoke の Battle を読む) で作り、本番 (fast-jpoke) には移植してもらう方針。
+jpoke 本体の葉評価は変えなくてよい (bot が `_ProbePlayer.evaluate` で足す)。
+
+- [ ] fast-jpoke: `set_observation_estimates` / `ObservationEstimate` (fast_jpoke_sync.md の 2026-12-21 の行) を移植し、`fj.Battle` で公開する。bot の `integrations/poke_champ_bot/decision.build_battle` から、想定選出の各個体に `selected=True`・性格・努力値を渡す。現状の fast-jpoke では、本番の探索で相手の控えが存在しない (直近 154 ターン中 100 ターンで最善手が偽の +inf) うえ、推定型の努力値も効かない
+- [ ] fast-jpoke: 葉の評価の拡張。`SearchConfig` に Φ の重み (FV_W, FV_HORIZON, FV_BOOST_W, FV_STATUS_W, FV_YAWN_W, FV_YAWN_STAY, FV_HAZARD_W, FV_HAZARD_SWITCHES, FV_SCREEN_W, FV_TAUNT_W, FV_SPEED_VALUE, FV_COUNTER_DISC, FV_ALIVE_W) を足し、根で 1 回だけ前計算する表 (両陣営の選出 3×3 の物理/特殊の最良ダメージ割合・素早さ・吹き飛ばし等の有無) を Rust 側で作る。式は bot の `future_value.py` (T3 で作成予定) に合わせ、固定盤面のパリティテスト (差 < 1e-9) を置く。既定 (FV_W=0) では現行とビット一致にする
+- [ ] fast-jpoke: `fj.Battle.team()` の各個体に、揮発状態 (名前・残りターン・みがわりの HP) と状態異常のカウンタ (ねむりの残りターン・もうどくの段階) を含める (bot の単体テスト・パリティ確認用)。`field()` のサイド効果は残りターンつきで出ているので、それと同じ形にする
+- [ ] fast-jpoke: `fj.Battle.set_volatile(seat, idx, name, count)` (jpoke `Battle.set_volatile` 相当) を公開する。bot が画面から追跡したねむけ・ちょうはつ・みがわりを、探索の盤面に入れるため
+- [ ] fast-jpoke (任意・研究用): 葉の評価を Python のコールバックで差し込めるフック (遅くてよい)。Rust に移植する前に、本番と同じ 2 手読みで式を試すため
+- [ ] jpoke: `TreeSearchPlayer` の docstring か早見表に、落とし穴を明記する。観測の選出は公開済みの個体だけに絞られるので、`estimate_opponent_selection` か `ObservationEstimate(selected=True)` を使わないと、相手の控えが探索に存在しない (場の相手を倒すと +inf、相手は交代できない)。性格・努力値も open_sheet に関係なく まじめ/0 に戻る
+- [ ] fast-jpoke: bot 側アダプタ (pokebot の `src/pokebot/fj/decision.py`。fast-jpoke から移設済み) に、対応済みの bot TUNABLE 名を `SUPPORTED` (tuple) か `DEFAULTS` のキーとして載せる。bot の `decision._route` (T4) は `FV_W`・`OBS_FULL_LINEUP`・`OBS_KEEP_STATS` が 0 以外のとき、名前がそこに無ければ jpoke 経路 (深さ `FV_JPOKE_MAX_DEPTH`) に振り分ける。移植したら名前を足すだけで本番が fast-jpoke に戻る (2026-12-21、T3)
+- [ ] fast-jpoke: Φ の移植では、根の表のダメージ割合を `calc_damages` ではなく bot `future_value.damage_fraction` の簡易式 (Lv50・ランク0・威力×A/D・タイプ一致 1.5 (てきおうりょく 2)・相性・無効化特性・命中率・平均乱数 0.925・連続技は (min+max)/2) で求める。控え同士のダメージも要るため (jpoke の `calc_damages` は場に出ていない攻撃側で ValueError)。パリティはこの式で取る (2026-12-21、T3)
+- [ ] jpoke (任意): 場に出ていない個体同士のダメージ見積もり API (例: `calc_damages(..., allow_bench=True)` か、能力値ベースの静的な見積もり)。Φ の根の表を jpoke の計算 (持ち物・特性の補正込み) にそろえたい。今は bot 側の簡易式で代用している (2026-12-21、T3)
+
+## 探索が例外になる件 (2026-12-21)
+
+背景: 実ログと自己対戦で、下の 2 件に当たると探索が例外になり、ボットは従来経路や軽量判断に落ちる。
+
+- [x] (PR #415 で対応) jpoke / fast-jpoke: 使用率データに出る技が未収録。`スターアサルト` (ネギガナイト、使用率 72.8%)、`たこがため` (オトスパス、9.2%)。推定型に入ると fast-jpoke は `UnknownNameError: 不明な技名` になる。技を収録してほしい (ボット側は c-fv05-w8 の抽選でだけ未収録技を除いている)
+- [x] (PR #415 で対応) fast-jpoke: 特性ミラーアーマーの個体を含む盤面を作ると `EngineError: ミラーアーマー: source が無い (seed=0, turn=0)` で止まることがある。盤面の再構築 (能力ランクの同期) で、発生源の無いランク低下を渡したときと思われる (未確認)。自己対戦 6400 戦中 2 戦・25 判断で発生。発生源が無ければ反射せず、そのまま適用してほしい。jpoke 側で同じ盤面が例外になるかは未確認
