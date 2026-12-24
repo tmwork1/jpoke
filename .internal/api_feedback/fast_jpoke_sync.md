@@ -15,8 +15,8 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 ## 変更履歴
 
-- [ ] 2026-12-25 feature/bot-feedback-types: `まもる系_連続使用失敗チェック` を `まもる系_失敗チェック` に改名し、相手の行動が残っていないとき（`Query.has_pending_action_at`）も失敗にした
-- [ ] 2026-12-25 feature/bot-feedback-types: へんげんじざい・リベロ: ソウルビートの HP 不足を `ソウルビート_check_hp`（ON_TRY_MOVE_1 の 30）へ分離、`ポルターガイスト_check_item` を ON_TRY_MOVE_1 の 30 へ、ゴースト以外が使うのろいの対象を使用者自身に変更
+- [x] 2026-12-25 feature/bot-feedback-types: `まもる系_連続使用失敗チェック` を `まもる系_失敗チェック` に改名し、相手の行動が残っていないとき（`Query.has_pending_action_at`）も失敗にした fast-jpoke b3c3f09（sync/types）で反映
+- [x] 2026-12-25 feature/bot-feedback-types: へんげんじざい・リベロ: ソウルビートの HP 不足を `ソウルビート_check_hp`（ON_TRY_MOVE_1 の 30）へ分離、`ポルターガイスト_check_item` を ON_TRY_MOVE_1 の 30 へ、ゴースト以外が使うのろいの対象を使用者自身に変更 fast-jpoke b3c3f09（sync/types）で反映
 - [x] 2026-12-24 feature/bot-feedback-types: 公開 API `Battle.set_type_override` / `get_type_override` / `set_ability_activated` / `get_ability_activated` を追加（イベント・ログなし、場の個体のみ。観測で未公開の特性に差し替えるときも使用済みを引き継ぐ） → fast-jpoke sync/types (c710014) で反映
 - [x] 2026-12-24 feature/bot-feedback-types: `data/ability.py`・`data/volatile.py`・`data/moves/`: へんげんじざい・リベロを ON_TRY_MOVE_1 の priority=60 へ（溜め技のみ ON_MOVE_CHARGE でも判定する `へんげんじざい_change_type_on_charge` を追加、ねごと等では発動しない）。まもる系・みちづれの連続使用とかえんのまもり_check を ON_TRY_MOVE_1 の 30 へ、しめりけを 30、姿を隠した相手の判定を 90 へ → fast-jpoke sync/types (c710014) で反映
 - [x] 2026-12-24 feature/bot-feedback-types: `model/pokemon.py` `Pokemon.clear_type_changes` を追加し、タイプ変化は後から起きたものを有効にした（特性・技・揮発状態・へんしん・`set_form`〈メガシンカを含む〉で、それまでの変化を消す。ぎたいは追加タイプを残す）。みずびたし・まほうのこな・もりののろい・ハロウィンは、上書きされて残った同名の揮発状態を外してから付与する → fast-jpoke sync/types (c710014) で反映
