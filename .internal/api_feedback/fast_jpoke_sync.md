@@ -15,9 +15,14 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 ## 変更履歴
 
-- [ ] 2026-12-22 feature/bot-feedback-set-boosts: 公開 API `Battle.set_boosts(target, boosts)` を追加（全能力のランクを絶対値で設定、イベント・ログなし）、`Battle.set_ailment` に `force`、`Battle.set_weather` / `set_terrain` に `overwrite` を追加（既定の挙動は不変）
-- [ ] 2026-12-22 feature/bot-feedback-unsupported: `data/moves/`・`data/volatile.py`: 技スターアサルト・たこがため、揮発状態たこがため、`StatChangeReason` の `たこがため` を追加（`MOVES` の件数・並びが変わるので、ゆびをふるの抽選候補も変わる）
-- [ ] 2026-12-22 feature/bot-feedback-unsupported: `handlers/ability.py` `ミラーアーマー_reflect_stat_drop`: 発生源の無い（`source=None`）低下と、たこがため状態による低下は跳ね返さずそのまま受ける（`source=None` は従来 AttributeError）
+- [x] 2026-12-25 feature/bot-feedback-types: `まもる系_連続使用失敗チェック` を `まもる系_失敗チェック` に改名し、相手の行動が残っていないとき（`Query.has_pending_action_at`）も失敗にした fast-jpoke b3c3f09（sync/types）で反映
+- [x] 2026-12-25 feature/bot-feedback-types: へんげんじざい・リベロ: ソウルビートの HP 不足を `ソウルビート_check_hp`（ON_TRY_MOVE_1 の 30）へ分離、`ポルターガイスト_check_item` を ON_TRY_MOVE_1 の 30 へ、ゴースト以外が使うのろいの対象を使用者自身に変更 fast-jpoke b3c3f09（sync/types）で反映
+- [x] 2026-12-24 feature/bot-feedback-types: 公開 API `Battle.set_type_override` / `get_type_override` / `set_ability_activated` / `get_ability_activated` を追加（イベント・ログなし、場の個体のみ。観測で未公開の特性に差し替えるときも使用済みを引き継ぐ） → fast-jpoke sync/types (c710014) で反映
+- [x] 2026-12-24 feature/bot-feedback-types: `data/ability.py`・`data/volatile.py`・`data/moves/`: へんげんじざい・リベロを ON_TRY_MOVE_1 の priority=60 へ（溜め技のみ ON_MOVE_CHARGE でも判定する `へんげんじざい_change_type_on_charge` を追加、ねごと等では発動しない）。まもる系・みちづれの連続使用とかえんのまもり_check を ON_TRY_MOVE_1 の 30 へ、しめりけを 30、姿を隠した相手の判定を 90 へ → fast-jpoke sync/types (c710014) で反映
+- [x] 2026-12-24 feature/bot-feedback-types: `model/pokemon.py` `Pokemon.clear_type_changes` を追加し、タイプ変化は後から起きたものを有効にした（特性・技・揮発状態・へんしん・`set_form`〈メガシンカを含む〉で、それまでの変化を消す。ぎたいは追加タイプを残す）。みずびたし・まほうのこな・もりののろい・ハロウィンは、上書きされて残った同名の揮発状態を外してから付与する → fast-jpoke sync/types (c710014) で反映
+- [x] 2026-12-22 feature/bot-feedback-set-boosts: 公開 API `Battle.set_boosts(target, boosts)` を追加（全能力のランクを絶対値で設定、イベント・ログなし）、`Battle.set_ailment` に `force`、`Battle.set_weather` / `set_terrain` に `overwrite` を追加（既定の挙動は不変） → fast-jpoke b246f73 で反映済み (`Battle.set_boosts`・`force`・`overwrite`、tests/py/test_api.py)
+- [x] 2026-12-22 feature/bot-feedback-unsupported: `data/moves/`・`data/volatile.py`: 技スターアサルト・たこがため、揮発状態たこがため、`StatChangeReason` の `たこがため` を追加（`MOVES` の件数・並びが変わるので、ゆびをふるの抽選候補も変わる） → fast-jpoke sync/unsupported で反映済み (固定シナリオ `octolock_*`・`meteor_assault`)
+- [x] 2026-12-22 feature/bot-feedback-unsupported: `handlers/ability.py` `ミラーアーマー_reflect_stat_drop`: 発生源の無い（`source=None`）低下と、たこがため状態による低下は跳ね返さずそのまま受ける（`source=None` は従来 AttributeError） → fast-jpoke sync/unsupported で反映済み (固定シナリオ `octolock_*` と PROGRESS の同節)
 - [x] 2026-12-21 feature/bot-feedback-search: `core/battle.py` `Battle.step` / `_filter_resume_commands`: 割り込み交代待ちからの再開 step は、保留中の席は交代だけ・保留中でない席は予約が空のときだけ予約し、他は検証せず捨てる (再開時のみ空 commands を許す)
 - [x] 2026-12-21 feature/bot-feedback-search: `core/turn_controller.py` `_run_switch_phase` / `_run_move_phase` / `step`: 割り込み解決後に未消費の交代を実行、観測由来の盤面で予約の無い行動枠は飛ばす、ターン末に残り予約を破棄
 - [x] 2026-12-21 feature/bot-feedback-search: 公開 API `Battle.set_observation_estimates` / `ObservationEstimate` と `core/observation_builder.py` の推定値埋め (copy で引き継ぎ、`selected=True` で未登場個体を選出に残す)

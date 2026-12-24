@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from jpoke.core import Battle, AttackContext
     from jpoke.model import Pokemon
 
-from jpoke.types import AbilityName, MoveName, SideFieldName, Stat, Type
+from jpoke.types import AbilityName, MoveName, SideFieldName, Stat, Type, VolatileName
 from jpoke.utils.math import round_half_up
 
 from jpoke.enums import Event, Interrupt, LogCode
@@ -97,6 +97,22 @@ _INSTRUCT_BLOCKED_MOVES: frozenset[str] = frozenset({
     # スターモービル専用技
     "ダークアクセル", "バーンアクセル", "ファイトアクセル", "ポイズンアクセル", "マジカルアクセル",
 })
+
+def _apply_type_volatile_to_defender(battle: Battle,
+                                     ctx: AttackContext,
+                                     value: Any,
+                                     volatile: VolatileName) -> HandlerReturn:
+    """相手のタイプを変える揮発性状態（みずびたし・もりののろい等）を付与する。
+
+    付与後にへんげんじざい等で別のタイプに変わると、揮発性状態だけが残る。その状態で
+    もう一度使ったときに「付与済み」で失敗しないよう、残っているものを外してから付与する
+    （タイプが変わらない場合の失敗は、各技の can_apply が先に判定する）。
+    """
+    assert ctx.defender is not None
+    if ctx.defender.has_volatile(volatile):
+        battle.volatile_manager.remove(ctx.defender, volatile)
+    return apply_volatile_to_defender(battle, ctx, value, volatile=volatile)
+
 
 def _blocked_by_ougon_no_karada(battle: Battle, mon: Pokemon) -> bool:
     """おうごんのからだ特性: 自分含む全員が対象の変化技（おちゃかい・ほろびのうたなど）に
@@ -1471,14 +1487,26 @@ def そうでん_try_move(battle: Battle, ctx: AttackContext, value: Any) -> Han
     return HandlerReturn(value=value)
 
 
-def ソウルビート_check(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
-    """ソウルビートの使用条件チェック: HPが最大HPの1/3以下、またはこうげき・ぼうぎょ・とくこう・とくぼう・すばやさが
-    すべて+6ならば失敗する。"""
+def ソウルビート_check_hp(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """ソウルビートの使用条件チェック: HPが最大HPの1/3以下ならば失敗する。
+
+    みがわり・はらだいことは異なり、HP不足で失敗したときは へんげんじざい・リベロ が発動しない
+    （.internal/spec/abilities/へんげんじざい.md）ため、能力ランクの判定とは分けて先に行う。
+    """
     mon = ctx.attacker
-    if (
-        mon.hp <= mon.max_hp // 3
-        or all(mon.boosts[stat] >= 6 for stat in ("atk", "def", "spa", "spd", "spe"))
-    ):
+    if mon.hp <= mon.max_hp // 3:
+        battle.add_event_log(
+            mon, LogCode.MOVE_FAILED,
+            payload=FailureLogPayload(move=ctx.move.name, display_reason="ソウルビート")
+        )
+        return HandlerReturn(value=False, stop_event=True)
+    return HandlerReturn(value=value)
+
+
+def ソウルビート_check_ranks(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """ソウルビートの使用条件チェック: こうげき・ぼうぎょ・とくこう・とくぼう・すばやさがすべて+6ならば失敗する。"""
+    mon = ctx.attacker
+    if all(mon.boosts[stat] >= 6 for stat in ("atk", "def", "spa", "spd", "spe")):
         battle.add_event_log(
             mon, LogCode.MOVE_FAILED,
             payload=FailureLogPayload(move=ctx.move.name, display_reason="ソウルビート")
@@ -1682,8 +1710,8 @@ def テクスチャー2_apply(battle: Battle, ctx: AttackContext, value: Any) ->
     """
     candidates = テクスチャー2_取得_変更候補タイプ(ctx.attacker, ctx.defender)
     chosen = battle.random.choice(candidates)
+    ctx.attacker.clear_type_changes()
     ctx.attacker.move_override_types = [chosen]
-    ctx.attacker.added_types = []
     return HandlerReturn(value=value)
 
 
@@ -1761,8 +1789,8 @@ def テクスチャー_apply(battle: Battle, ctx: AttackContext, value: Any) -> 
     """
     attacker = ctx.attacker
     top_type = attacker.moves[0].data.type
+    attacker.clear_type_changes()
     attacker.move_override_types = [top_type]
-    attacker.added_types = []
     return HandlerReturn(value=value)
 
 
@@ -2328,6 +2356,8 @@ def のろい_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerRe
 
     ゴーストタイプ: 自分のHPを最大HPの1/2（切り捨て）消費し、相手をのろい状態にする。
     ゴーストタイプ以外: こうげき・ぼうぎょを1段階上げ、すばやさを1段階下げる。
+    へんげんじざい・リベロでゴーストタイプに変わったときは、対象が使用者自身になっている
+    （`へんげんじざい_change_type`）。
     """
     mon = ctx.attacker
     if mon.has_type("ゴースト"):
@@ -2335,6 +2365,9 @@ def のろい_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerRe
         # reason="self_cost": マジックガードでも防げない自己HP消費として扱う
         cost = mon.max_hp // 2
         battle.modify_hp(mon, v=-cost, reason="self_cost", source=mon)
+        if not ctx.is_foe_target() and mon.fainted:
+            # へんげんじざい・リベロで自分を呪い、HP消費でひんしになった
+            return HandlerReturn(value=value)
         return apply_volatile_to_defender(battle, ctx, value, volatile="のろい")
     else:
         # 鈍い: こうげき・ぼうぎょ上昇、すばやさ低下
@@ -2450,7 +2483,7 @@ def はらだいこ_can_apply(battle: Battle, ctx: AttackContext, value: Any) ->
 
 def ハロウィン_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """ハロウィンの効果: 相手にハロウィン状態を付与してゴーストタイプを追加する。"""
-    return apply_volatile_to_defender(battle, ctx, value, volatile="ハロウィン")
+    return _apply_type_volatile_to_defender(battle, ctx, value, volatile="ハロウィン")
 
 
 def ハロウィン_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -2922,7 +2955,7 @@ def まねっこ_suppress_pp(battle: Battle, ctx: AttackContext, value: Any) -> 
 
 def まほうのこな_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """まほうのこなの効果: 相手にまほうのこな状態を付与してエスパー単タイプに変える。"""
-    return apply_volatile_to_defender(battle, ctx, value, volatile="まほうのこな")
+    return _apply_type_volatile_to_defender(battle, ctx, value, volatile="まほうのこな")
 
 
 def まほうのこな_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -2946,8 +2979,11 @@ def まもる_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerRe
     return apply_volatile_to_attacker(battle, ctx, value, volatile="まもる")
 
 
-def まもる系_連続使用失敗チェック(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
-    """守る系技の連続使用失敗チェック。
+def まもる系_失敗チェック(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """守る系技の失敗チェック（ターンの最後の行動・連続使用）。
+
+    このターンに相手の行動が残っていなければ必ず失敗する（相手が交代した・先に行動した・
+    ひんしや割り込み交代で行動権を失った場合。.internal/spec/moves/まもる.md）。
 
     直前の行動が守る系の技（protect フラグを持つ技）で、かつ成功していた場合、
     今ターンの守る系技を失敗させる。failed_or_immobile_last_turn を併せて見る
@@ -2959,6 +2995,12 @@ def まもる系_連続使用失敗チェック(battle: Battle, ctx: AttackConte
     last_move 単独では連続使用と1回休みを区別できない。
     """
     mon = ctx.attacker
+    if not battle.query.has_pending_action_at(1 - battle.index_of_mon(mon)):
+        battle.add_event_log(
+            mon, LogCode.MOVE_FAILED,
+            payload=FailureLogPayload(move=ctx.move.name, display_reason="まもる系_最後の行動")
+        )
+        return HandlerReturn(value=False, stop_event=True)
     if (
         mon.last_move is not None
         and mon.last_move.has_flag("protect")
@@ -3060,7 +3102,7 @@ def ミストフィールド_activate_terrain(battle: Battle, ctx: AttackContext
 
 def みずびたし_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """みずびたしの効果: 相手に「みずびたし」状態を付与してみずタイプに変える。"""
-    return apply_volatile_to_defender(battle, ctx, value, volatile="みずびたし")
+    return _apply_type_volatile_to_defender(battle, ctx, value, volatile="みずびたし")
 
 
 def みずびたし_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -3088,7 +3130,7 @@ def みちづれ_連続使用失敗チェック(battle: Battle, ctx: AttackConte
     """みちづれの連続使用失敗チェック（第七世代以降）。
 
     直前の自分の行動で成功裏にみちづれを使用していた場合、今回のみちづれは失敗する
-    （まもる系_連続使用失敗チェックと同じパターン。failed_or_immobile_last_turn を
+    （まもる系_失敗チェックと同じパターン。failed_or_immobile_last_turn を
     併せて見る理由もそちらのdocstring参照）。
     """
     mon = ctx.attacker
@@ -3116,9 +3158,10 @@ def ミラータイプ_apply(battle: Battle, ctx: AttackContext, value: Any) -> 
     """
     attacker = ctx.attacker
     defender = ctx.defender
-    attacker.move_override_types = ミラータイプ_取得_対象タイプ(defender)
-    # added_types（もりののろい・ハロウィン等の追加タイプ）をリセットする
-    attacker.added_types = []
+    copied_types = ミラータイプ_取得_対象タイプ(defender)
+    # added_types（もりののろい・ハロウィン等の追加タイプ）を含む、それまでの変化を消す
+    attacker.clear_type_changes()
+    attacker.move_override_types = copied_types
     return HandlerReturn(value=value)
 
 
@@ -3216,7 +3259,7 @@ def メロメロ_check_gender(battle: Battle, ctx: AttackContext, value: Any) ->
 
 def もりののろい_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """もりののろいの効果: 相手にもりののろい状態を付与してくさタイプを追加する。"""
-    return apply_volatile_to_defender(battle, ctx, value, volatile="もりののろい")
+    return _apply_type_volatile_to_defender(battle, ctx, value, volatile="もりののろい")
 
 
 def もりののろい_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:

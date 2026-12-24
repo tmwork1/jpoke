@@ -3795,7 +3795,7 @@ def test_ポルターガイスト_アイテムなし_失敗しダメージなし
     hp_before = defender.hp
     t.run_move(battle, 0)
     assert defender.hp == hp_before
-    assert battle.move_executor.move_applied is False
+    assert battle.move_executor.move_success is False
 
 
 def test_ポルターガイスト_ぶきようで無効化されていても成功する():

@@ -588,8 +588,9 @@ MOVES_HA: dict[MoveName, MoveData] = {
     "ファストガード": MoveData(
         flags={"protect"},
         handlers={
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
-                hs.まもる系_連続使用失敗チェック,
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.まもる系_失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.ファストガード_apply,
@@ -1322,9 +1323,9 @@ MOVES_HA: dict[MoveName, MoveData] = {
     ),
     "ポルターガイスト": MoveData(
         handlers={
-            Event.ON_BEFORE_APPLY_MOVE: h.MoveHandler(
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
                 ha.ポルターガイスト_check_item,
-                priority=130,
+                priority=30,
             ),
         },
     ),

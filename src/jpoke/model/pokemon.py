@@ -373,6 +373,17 @@ class Pokemon:
     def removed_types(self, value: list[Type]):
         self.memory["switch"]["removed_types"] = value
 
+    def clear_type_changes(self) -> None:
+        """一時的なタイプ変化（上書き・追加・除去）をすべて消す。
+
+        へんしん/かわりものでコピーしたタイプ（transform_types）は変えない。
+        """
+        self.ability_override_type = None
+        self.move_override_types = None
+        self.volatile_override_type = None
+        self.added_types = []
+        self.removed_types = []
+
     @property
     def transform_types(self) -> list[Type] | None:
         """へんしん/かわりもので変身中のコピー元タイプ（種族データ自体は変更しない）。"""
@@ -720,6 +731,8 @@ class Pokemon:
         self.data = POKEDEX[name]
         self._base = list(self.data.base)
         self.update_stats(hp_policy)
+        # 姿が変わると、へんげんじざい・みずびたし等で変わっていたタイプは新しい姿のものになる
+        self.clear_type_changes()
 
         if set_default_ability:
             ability_name = self.data.abilities[0]

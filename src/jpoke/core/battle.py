@@ -6,7 +6,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Literal, cast
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from .lethal import LethalHitResult, LethalMonitor
 
 from dataclasses import dataclass
@@ -18,10 +18,11 @@ from copy import deepcopy
 
 from jpoke.types import BattlePhase, Stat, StatChangeReason, GlobalFieldName, \
     HPChangeReason, AbilityDisabledReason, AbilityName, MoveName, CriticalMode, DamageRollMode, \
-    AilmentName, WeatherName, TerrainName, VolatileName, SideFieldName, ItemName, ItemDisabledReason
+    AilmentName, WeatherName, TerrainName, VolatileName, SideFieldName, ItemName, ItemDisabledReason, Type
 from jpoke.enums import Event, Command, LogCode
 from jpoke.exceptions import InvalidCommandError, InvalidPhaseError
 from jpoke.utils import fast_copy
+from jpoke.data.type_chart import TYPES
 from jpoke.utils.constants import STATS, STAT_RANK_MAX, STAT_RANK_MIN
 
 from jpoke.model.pokemon import Pokemon
@@ -1586,6 +1587,88 @@ class Battle:
             new_boosts[stat] = value
         target.boosts = new_boosts
 
+    def set_type_override(self, target: Pokemon, types: Sequence[Type] | None) -> None:
+        """一時的に変わったタイプを、指定した値そのものにする（既知の盤面の再現用）。
+
+        へんげんじざい・へんしょく・みずびたし・もりののろい等、原因を問わず「いまのタイプ」を
+        まとめて渡す。それまでの上書き・追加・除去は消える。イベントの発火・ログの記録は行わず、
+        揮発性状態（みずびたし等）や「特性をこの登場で使用済み」（`set_ability_activated`）も
+        変えない。通常のタイプ変化と同じく、退場・フォルムチェンジ・メガシンカで元に戻り、
+        その後に起きたタイプ変化で上書きされる。
+
+        テラスタル中は `Pokemon.types` に影響せず、`Pokemon.types_before_tera`
+        （タイプ一致の判定に使う元のタイプ）が変わる。
+
+        Args:
+            target: 場に出ているポケモン
+            types: いまのタイプ（追加タイプを含む全体。例: ["こおり"]、["みず", "あく", "くさ"]）。
+                空ならタイプなし、None なら変化を消して元のタイプに戻す
+
+        Raises:
+            ValueError: `target` が場に出ていない、またはタイプが不正（不明・ステラ・重複・
+                5つ以上）の場合。このとき対象のタイプは変更されない。
+        """
+        self._require_active(target, "タイプ")
+        if types is None:
+            target.clear_type_changes()
+            return
+        new_types = list(types)
+        if (
+            len(new_types) > 4
+            or len(set(new_types)) != len(new_types)
+            or any(type_ in ("", "ステラ") or type_ not in TYPES for type_ in new_types)
+        ):
+            raise ValueError(f"タイプの指定が不正です: {new_types}")
+        target.clear_type_changes()
+        target.move_override_types = new_types
+
+    def get_type_override(self, target: Pokemon) -> list[Type] | None:
+        """一時的に変わっているタイプを返す（`set_type_override` と同じ形）。
+
+        Args:
+            target: 対象のポケモン
+
+        Returns:
+            list[Type] | None: 変化後のタイプ全体（追加タイプを含む）。変化していなければ None。
+                へんしん/かわりものでコピーしたタイプだけの場合も None
+        """
+        if (
+            target.move_override_types is None
+            and target.ability_override_type is None
+            and target.volatile_override_type is None
+            and not target.added_types
+            and not target.removed_types
+        ):
+            return None
+        return list(target.types_before_tera)
+
+    def set_ability_activated(self, target: Pokemon, activated: bool = True) -> None:
+        """「特性をこの登場で使用済み」かを設定する（既知の盤面の再現用）。
+
+        1回の登場で1度だけ発動する特性（へんげんじざい・リベロ・おもかげやどし）が対象。
+        使用済みにすると、退場するか特性が別のもの（メガシンカを含む）に変わるまで発動しない。
+        イベントの発火・ログの記録は行わず、特性の公開状態も変えない。
+        特性を変える操作の後に呼ぶこと。
+
+        Args:
+            target: 場に出ているポケモン
+            activated: 使用済みなら True
+
+        Raises:
+            ValueError: `target` が場に出ていない場合
+        """
+        self._require_active(target, "特性の使用済み状態")
+        target.ability.activated_since_switch_in = activated
+
+    def get_ability_activated(self, target: Pokemon) -> bool:
+        """「特性をこの登場で使用済み」かを返す（`set_ability_activated` 参照）。"""
+        return target.ability.activated_since_switch_in
+
+    def _require_active(self, target: Pokemon, what: str) -> None:
+        """登場時にリセットされる状態を控えに設定する誤りを防ぐ。"""
+        if not any(state.active_index is not None and state.active is target for state in self.states):
+            raise ValueError(f"{target.name}は場に出ていないため、{what}を設定できません。")
+
     def transform(self, source: Pokemon, target: Pokemon) -> None:
         """source を target の姿にコピーする（へんしん・かわりもの共有API）。
 
@@ -1627,7 +1710,9 @@ class Battle:
         for mv in source.moves:
             mv.pp = 1 if mv.data.pp == 1 else 5
 
-        source.transform_types = list(target.types)
+        copied_types = list(target.types)
+        source.clear_type_changes()
+        source.transform_types = copied_types
         source.transform_weight = target.weight
         source.gender = target.gender
 

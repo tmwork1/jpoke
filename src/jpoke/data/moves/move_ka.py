@@ -103,12 +103,14 @@ MOVES_KA: dict[MoveName, MoveData] = {
         target="self",
         flags={"protect"},
         handlers={
-            Event.ON_TRY_MOVE_2: [
+            Event.ON_TRY_MOVE_1: [
                 h.MoveHandler(
-                    hs.まもる系_連続使用失敗チェック,
+                    hs.まもる系_失敗チェック,
+                    priority=30,
                 ),
                 h.MoveHandler(
                     hs.かえんのまもり_check,
+                    priority=30,
                 ),
             ],
             Event.ON_STATUS_HIT: h.MoveHandler(
@@ -545,8 +547,9 @@ MOVES_KA: dict[MoveName, MoveData] = {
     "キングシールド": MoveData(
         flags={"protect"},
         handlers={
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
-                hs.まもる系_連続使用失敗チェック,
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.まもる系_失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.キングシールド_apply,
@@ -959,8 +962,9 @@ MOVES_KA: dict[MoveName, MoveData] = {
     "こらえる": MoveData(
         flags={"protect"},
         handlers={
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
-                hs.まもる系_連続使用失敗チェック,
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.まもる系_失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.こらえる_apply,

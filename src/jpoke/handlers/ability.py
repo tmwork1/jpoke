@@ -1489,6 +1489,10 @@ def ぎたい_change_type(battle: Battle, ctx: EventContext, value: Any) -> Hand
     target_types = [terrain_type] if terrain_type else mon.base_types
     if mon.types == target_types:
         return HandlerReturn(value=value)
+    # もりののろい/ハロウィンによる追加タイプは、ぎたいが発動しても残る
+    added_types = mon.added_types
+    mon.clear_type_changes()
+    mon.added_types = added_types
     mon.ability_override_type = terrain_type
     _announce_ability_triggered(battle, mon)
     return HandlerReturn(value=value)
@@ -2715,7 +2719,6 @@ def てんきや_sync_form(battle: Battle, ctx: EventContext, value: Any) -> Han
     if mon.set_form(form):
         for volatile_name in ("みずびたし", "もりののろい", "ハロウィン"):
             battle.volatile_manager.remove(mon, volatile_name)
-        mon.move_override_types = None
         _announce_ability_triggered(battle, mon)
     return HandlerReturn(value=value)
 
@@ -3978,27 +3981,61 @@ def ヘドロえき_reverse_drain(battle: Battle, ctx: EventContext, value: int)
     return HandlerReturn(value=-value)
 
 
+_PROTEAN_CHARGE_MOVES: frozenset[str] = frozenset({
+    "あなをほる", "エレクトロビーム", "コールドフレア", "ゴッドバード", "ゴーストダイブ",
+    "シャドーダイブ", "そらをとぶ", "ソーラービーム", "ソーラーブレード", "ダイビング",
+    "とびはねる", "フリーズボルト", "メテオビーム",
+})
+"""へんげんじざい・リベロが、ためるターンにも発動する技。"""
+
+_PROTEAN_CALLER_MOVES: frozenset[str] = frozenset({"ねごと", "まねっこ", "ゆびをふる"})
+"""他の技を出す技。へんげんじざい・リベロは、出た技のタイプに変化する（この技自体では発動しない）。"""
+
+
 def へんげんじざい_change_type(battle: Battle, ctx: AttackContext, value: bool) -> HandlerReturn:
     """へんげんじざい・リベロ: 技実行前に技タイプへ自身のタイプを変更する。
 
+    Event.ON_TRY_MOVE_1 の priority=60 で発動する。ふいうち・ねこだまし・まもる等の
+    成功条件（priority=30）やじょおうのいげん等（priority=40）で技が失敗したときは発動せず、
+    まもる状態・サイコフィールド・姿を隠した相手（priority=90以降）や、命中・相性で
+    防がれたときは発動する（.internal/spec/abilities/へんげんじざい.md）。
+
     わるあがきなどタイプを持たない技（type=""）を使用したときは発動しない。
+    ねごと等の他の技を出す技では発動せず、出た技のタイプに変化する。
     もりののろい/ハロウィンによる追加タイプ（added_types）を持っている場合は
     複数タイプ扱いになるため発動条件を満たすが、発動時にはその追加タイプも
     リセットして技タイプの単タイプにする。
+
+    ゴーストタイプ以外が使うのろいは、対象が自分に決まった後でゴーストタイプに変わるため、
+    対象を使用者自身にする（自分を呪う。.internal/spec/moves/のろい.md）。
     """
     move_type = ctx.move.type
 
     if (
         move_type
+        and ctx.move.name not in _PROTEAN_CALLER_MOVES
         and not ctx.attacker.ability.activated_since_switch_in
         and not ctx.attacker.is_terastallized
         and [move_type] != ctx.attacker.types
     ):
+        if ctx.move.name == "のろい" and not ctx.attacker.has_type("ゴースト"):
+            ctx.defender = ctx.attacker
+        ctx.attacker.clear_type_changes()
         ctx.attacker.ability_override_type = move_type
-        ctx.attacker.added_types = []
         ctx.attacker.ability.activated_since_switch_in = True
         _announce_ability_triggered(battle, ctx.attacker)
     return HandlerReturn(value=value)
+
+
+def へんげんじざい_change_type_on_charge(battle: Battle, ctx: AttackContext, value: bool) -> HandlerReturn:
+    """へんげんじざい・リベロ: 溜め技は、ためるターンにもタイプが変わる。
+
+    ためるターンは ON_TRY_MOVE_1 に進まないため、ON_MOVE_CHARGE でも判定する。
+    みらいよち・はめつのねがいは ON_MOVE_CHARGE を使うが、発動しない仕様のため対象外。
+    """
+    if ctx.move.name not in _PROTEAN_CHARGE_MOVES:
+        return HandlerReturn(value=value)
+    return へんげんじざい_change_type(battle, ctx, value)
 
 
 def へんしょく_copy_move_type(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -4021,6 +4058,7 @@ def へんしょく_copy_move_type(battle: Battle, ctx: AttackContext, value: An
         )
     ):
         return HandlerReturn(value=value)
+    mon.clear_type_changes()
     mon.ability_override_type = move_type
     _announce_ability_triggered(battle, mon)
     return HandlerReturn(value=value)

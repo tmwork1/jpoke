@@ -1039,8 +1039,9 @@ MOVES_TA: dict[MoveName, MoveData] = {
     "トーチカ": MoveData(
         flags={"protect"},
         handlers={
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
-                hs.まもる系_連続使用失敗チェック,
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.まもる系_失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.トーチカ_apply,

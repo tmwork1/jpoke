@@ -1467,9 +1467,9 @@ def まほうのこな_clear_type(battle: Battle, ctx: EventContext, value: Any)
 
 
 def まほうのこな_set_type(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:
-    """まほうのこな付与時: volatile_override_type をエスパーに設定し added_types をクリアする。"""
+    """まほうのこな付与時: それまでのタイプ変化を消し、volatile_override_type をエスパーに設定する。"""
+    ctx.source.clear_type_changes()
     ctx.source.volatile_override_type = "エスパー"
-    ctx.source.added_types.clear()
     return HandlerReturn(value=value)
 
 
@@ -1560,9 +1560,9 @@ def みずびたし_clear_type(battle: Battle, ctx: EventContext, value: Any) ->
 
 
 def みずびたし_set_type(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:
-    """みずびたし付与時: volatile_override_type をみずに設定し added_types をクリアする。"""
+    """みずびたし付与時: それまでのタイプ変化を消し、volatile_override_type をみずに設定する。"""
+    ctx.source.clear_type_changes()
     ctx.source.volatile_override_type = "みず"
-    ctx.source.added_types.clear()
     return HandlerReturn(value=value)
 
 

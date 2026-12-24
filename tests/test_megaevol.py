@@ -58,11 +58,27 @@ def test_get_mega_forms_フォルム違い種族は接尾辞なしの名前で�
     assert get_mega_forms("シャリタツ(そった)") == expected
     # 後方互換: get_mega_base は接尾辞付きのまま返す
     assert get_mega_base("メガシャリタツ") == ("シャリタツ(そった)", "シャリタツナイト")
+    assert get_mega_base("メガフラエッテ") == ("フラエッテ(えいえん)", "フラエッテナイト")
 
 
 def test_get_mega_forms_接尾辞なしで複数フォルムが該当する場合は先頭を採る():
     assert get_mega_forms("ニャオニクス") == {"ニャオニクスナイト": "メガニャオニクス(オス)"}
     assert get_mega_forms("ニャオニクス(メス)") == {"ニャオニクスナイト": "メガニャオニクス(メス)"}
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("シャリタツ(たれた)", {"シャリタツナイト": "メガシャリタツ"}),
+    ("シャリタツ(のびた)", {"シャリタツナイト": "メガシャリタツ"}),
+    ("フラエッテ(えいえん)", {"フラエッテナイト": "メガフラエッテ"}),
+    ("フラエッテ", {}),
+    ("リザードン(キョダイ)", {}),
+    ("ヤドラン", {"ヤドランナイト": "メガヤドラン"}),
+    ("ヤドラン(ガラル)", {}),
+    ("ライチュウ(アローラ)", {}),
+    ("ライチュウ", {"ライチュウナイトX": "メガライチュウX", "ライチュウナイトY": "メガライチュウY"}),
+])
+def test_get_mega_forms_括弧付きフォームはメガシンカし_リージョンフォームはしない(name, expected):
+    assert get_mega_forms(name) == expected
 
 
 def test_calc_damages_場に出ていない攻撃側はValueError():
@@ -222,3 +238,19 @@ def test_メガシンカ_直後に特性が起動する():
     assert mon.name == "メガバンギラス"
     assert mon.ability.name == "すなおこし"
     assert battle.weather.name == "すなあらし"
+
+
+def test_メガシンカすると変わっていたタイプが戻り登場時1回の特性を再び使える():
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="へんげんじざい", item_name="ゲッコウガナイト",
+                       move_names=["れいとうビーム", "まもる"])],
+        team1=[Pokemon("カビゴン", move_names=["はねる"])],
+    )
+    mon = battle.actives[0]
+    battle.set_type_override(mon, ["こおり"])
+    battle.set_ability_activated(mon)
+
+    mon.megaevolve()
+
+    assert (mon.name, mon.types) == ("メガゲッコウガ", ["みず", "あく"])
+    assert not battle.get_ability_activated(mon)

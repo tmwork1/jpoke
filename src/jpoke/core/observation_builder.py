@@ -256,7 +256,11 @@ def _mask_ability(battle: Battle, mon: Pokemon, is_active: bool,
     if not mon.ability.revealed:
         if is_active:
             mon.ability.unregister_handlers(battle.events, mon)
+        activated = mon.ability.activated_since_switch_in
         mon.ability = Ability(estimated) if estimated else Ability()
+        # 発動すれば公開されるため、未公開で使用済みなのは set_ability_activated で
+        # 設定した場合だけ。隠す情報ではないので引き継ぐ
+        mon.ability.activated_since_switch_in = activated
         # 推定値・空プレースホルダとも「未公開」を表す（GameEffect の既定は revealed=True）
         mon.ability.revealed = False
         if is_active:

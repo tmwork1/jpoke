@@ -128,8 +128,9 @@ MOVES_MA: dict[MoveName, MoveData] = {
     "まもる": MoveData(
         flags={"protect", "non_copycat"},  # まねっこでコピー不可
         handlers={
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
-                hs.まもる系_連続使用失敗チェック,
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.まもる系_失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.まもる_apply,
@@ -182,8 +183,9 @@ MOVES_MA: dict[MoveName, MoveData] = {
     "みきり": MoveData(
         flags={"protect"},
         handlers={
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
-                hs.まもる系_連続使用失敗チェック,
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.まもる系_失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.みきり_apply,
@@ -317,9 +319,10 @@ MOVES_MA: dict[MoveName, MoveData] = {
         handlers={
             # 第七世代以降: みちづれを成功させた直後にもう一度使うと必ず失敗する
             # （.internal/spec/moves/みちづれ.md「第七世代以降」節）。
-            # まもる/みきりの連続使用失敗チェックと同じ ON_TRY_MOVE_2・優先度未指定パターン。
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
+            # まもる/みきりの連続使用失敗チェックと同じ ON_TRY_MOVE_1・priority=30。
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
                 hs.みちづれ_連続使用失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.みちづれ_apply,

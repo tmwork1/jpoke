@@ -1165,10 +1165,12 @@ ABILITIES: dict[AbilityName, AbilityData] = {
                 h.AbilityHandler(
                     h.しめりけ_block_explosion_self,
                     subject_spec="attacker:self",
+                    priority=30,
                 ),
                 h.AbilityHandler(
                     h.しめりけ_block_explosion_foe,
                     subject_spec="defender:self",
+                    priority=30,
                 ),
             ]
         }
@@ -3116,11 +3118,19 @@ ABILITIES: dict[AbilityName, AbilityData] = {
     ),
     "へんげんじざい": AbilityData(
         handlers={
+            # ためるターンは ON_TRY_MOVE_1 に進まないため、溜め技はここでも判定する
             Event.ON_MOVE_CHARGE: h.AbilityHandler(
-                h.へんげんじざい_change_type,
+                h.へんげんじざい_change_type_on_charge,
                 subject_spec="attacker:self",
                 priority=100,
-            )
+            ),
+            # 技の成功条件・じょおうのいげん等による失敗（priority=30/40）より後、
+            # まもる状態等で防がれる判定（priority=90以降）より前
+            Event.ON_TRY_MOVE_1: h.AbilityHandler(
+                h.へんげんじざい_change_type,
+                subject_spec="attacker:self",
+                priority=60,
+            ),
         }
     ),
     "へんしょく": AbilityData(
@@ -3659,11 +3669,19 @@ ABILITIES: dict[AbilityName, AbilityData] = {
     ),
     "リベロ": AbilityData(
         handlers={
+            # ためるターンは ON_TRY_MOVE_1 に進まないため、溜め技はここでも判定する
             Event.ON_MOVE_CHARGE: h.AbilityHandler(
-                h.へんげんじざい_change_type,
+                h.へんげんじざい_change_type_on_charge,
                 subject_spec="attacker:self",
                 priority=100,
-            )
+            ),
+            # 技の成功条件・じょおうのいげん等による失敗（priority=30/40）より後、
+            # まもる状態等で防がれる判定（priority=90以降）より前
+            Event.ON_TRY_MOVE_1: h.AbilityHandler(
+                h.へんげんじざい_change_type,
+                subject_spec="attacker:self",
+                priority=60,
+            ),
         }
     ),
     "リミットシールド": AbilityData(

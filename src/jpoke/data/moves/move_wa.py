@@ -18,8 +18,9 @@ MOVES_WA: dict[MoveName, MoveData] = {
     "ワイドガード": MoveData(
         flags={"protect"},  # まもる系共通の連続使用失敗チェック対象（.internal/spec/moves/ワイドガード.md参照）
         handlers={
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
-                hs.まもる系_連続使用失敗チェック,
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.まもる系_失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.ワイドガード_apply,

@@ -929,8 +929,9 @@ MOVES_SA: dict[MoveName, MoveData] = {
         target="self",
         flags={"protect"},
         handlers={
-            Event.ON_TRY_MOVE_2: h.MoveHandler(
-                hs.まもる系_連続使用失敗チェック,
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.まもる系_失敗チェック,
+                priority=30,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
                 hs.スレッドトラップ_apply,
@@ -1029,8 +1030,12 @@ MOVES_SA: dict[MoveName, MoveData] = {
     "ソウルビート": MoveData(
         flags={"dance", "sound"},
         handlers={
+            Event.ON_TRY_MOVE_1: h.MoveHandler(
+                hs.ソウルビート_check_hp,
+                priority=30,
+            ),
             Event.ON_BEFORE_APPLY_MOVE: h.MoveHandler(
-                hs.ソウルビート_check,
+                hs.ソウルビート_check_ranks,
                 priority=100,
             ),
             Event.ON_STATUS_HIT: h.MoveHandler(
