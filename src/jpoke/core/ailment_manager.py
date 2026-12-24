@@ -48,13 +48,25 @@ class AilmentManager:
     def _events(self) -> EventManager:
         return self.battle.events
 
+    def _sleep_count(self, elapsed_turns: int = 0) -> int:
+        """ねむりの残りカウントを Champions 仕様で抽選する。
+
+        付与時のカウントは 2（1/3）か 3（2/3）。`elapsed_turns` だけ減った後もまだ眠っている
+        （＝カウントが残っている）ことを条件にした残りを返す。
+        """
+        if elapsed_turns >= 2:
+            return 3 - elapsed_turns
+        total = 2 if self.battle.random.random() < 1 / 3 else 3
+        return total - elapsed_turns
+
     def apply(self,
               target: Pokemon,
               name: AilmentName,
               count: int | None = None,
               source: Pokemon | None = None,
               overwrite: bool = False,
-              allow_type_immunity_bypass: bool = True) -> bool:
+              allow_type_immunity_bypass: bool = True,
+              elapsed_turns: int = 0) -> bool:
         """状態異常を付与する。
 
         Args:
@@ -67,6 +79,7 @@ class AilmentManager:
                 どく/はがねタイプへのどく・もうどく無効貫通を無効化する。どくびしのように
                 「付与元は存在するが特性によるタイプ無効貫通の対象ではない」経路で使う
                 （どくびしはふしょく持ちが自分自身に踏んでも、はがねタイプ等ならどく状態にはならない）。
+            elapsed_turns: 付与時点で既に経過しているターン数（既知の盤面の再現用。`force` 参照）
         Returns:
             付与に成功したTrue
 
@@ -83,7 +96,7 @@ class AilmentManager:
 
         # ねむりのcountをChampions仕様で自動決定（count=Noneのとき）
         if name == "ねむり" and count is None:
-            count = 2 if self.battle.random.random() < 1 / 3 else 3
+            count = self._sleep_count(elapsed_turns)
 
         # overwrite=True でない限り上書き不可
         if target.ailment.is_active and not overwrite:
@@ -137,13 +150,18 @@ class AilmentManager:
             payload=AilmentPayload(ailment=resolved_name, source=source.name if source else None)
         )
         target.ailment = Ailment(resolved_name, count=count)
+        target.ailment.elapsed_turns = elapsed_turns
         target.ailment.register_handlers(self._events, target)
 
         # 付与後イベントを発火（シンクロ等のリアクション用）
         self._events.emit(Event.ON_APPLY_AILMENT, apply_ctx, resolved_name)
         return True
 
-    def force(self, target: Pokemon, name: AilmentName, count: int | None = None) -> bool:
+    def force(self,
+              target: Pokemon,
+              name: AilmentName,
+              count: int | None = None,
+              elapsed_turns: int | None = None) -> bool:
         """状態異常を、無効化の判定・イベント・ログなしで直接差し替える。
 
         `Battle.set_ailment(force=True)` の実装。既知の盤面の再現用。
@@ -152,16 +170,22 @@ class AilmentManager:
             target: 対象のポケモン
             name: 状態異常名（空文字列で状態異常なし）
             count: 継続ターン数（ねむりは省略時に `apply` と同じ規則で決定）
+            elapsed_turns: 経過ターン数（省略時は0）
 
         Returns:
-            bool: 状態異常が変わった場合True（瀕死の対象、同じ状態異常の指定はFalse）
+            bool: 状態異常が変わった場合True（瀕死の対象、count・elapsed_turns とも省略した
+                同じ状態異常の指定はFalse）
         """
-        if target.fainted or name == target.ailment.name:
+        if target.fainted:
             return False
+        if name == target.ailment.name and count is None and elapsed_turns is None:
+            return False
+        elapsed_turns = elapsed_turns or 0
         if name == "ねむり" and count is None:
-            count = 2 if self.battle.random.random() < 1 / 3 else 3
+            count = self._sleep_count(elapsed_turns)
         target.ailment.unregister_handlers(self._events, target)
         target.ailment = Ailment(name, count=count)
+        target.ailment.elapsed_turns = elapsed_turns
         target.ailment.register_handlers(self._events, target)
         return True
 
