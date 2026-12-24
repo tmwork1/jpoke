@@ -22,6 +22,7 @@ from jpoke.types import BattlePhase, Stat, StatChangeReason, GlobalFieldName, \
 from jpoke.enums import Event, Command, LogCode
 from jpoke.exceptions import InvalidCommandError, InvalidPhaseError
 from jpoke.utils import fast_copy
+from jpoke.data.move import MOVES
 from jpoke.data.type_chart import TYPES
 from jpoke.utils.constants import STATS, STAT_RANK_MAX, STAT_RANK_MIN
 
@@ -1664,6 +1665,40 @@ class Battle:
         """「特性をこの登場で使用済み」かを返す（`set_ability_activated` 参照）。"""
         return target.ability.activated_since_switch_in
 
+    def set_last_move(self, target: Pokemon, name: MoveName | None, succeeded: bool = True) -> None:
+        """この登場で最後に行った行動を設定する（既知の盤面の再現用）。
+
+        直前の行動を見る効果（まもる系・みちづれの連続使用、れんぞくぎり、アンコール、かなしばり、
+        うらみ、いちゃもん、テクスチャー２、やけっぱち・じだんだ、であいがしら・ねこだまし等）が、
+        実際にその技を使った後と同じになる。イベントの発火・ログの記録・PPの消費は行わない。
+        技を固定する状態（こだわり・あばれる等）、技の公開状態、まねっこが見る「対戦全体で最後に使われた技」は
+        変えない。
+
+        `target` が覚えていない技（ねごと・ゆびをふる等で出た技）は、PPを消費した技・選んだ技としては
+        記録しない。
+
+        Args:
+            target: 場に出ているポケモン
+            name: 最後に使った技。None なら技を出していない（`succeeded=True` なら登場してから
+                未行動、False なら ねむり・ひるみ等で動けなかっただけ）
+            succeeded: 最後の行動が成功したか（失敗・外れ・無効・行動不能なら False）
+
+        Raises:
+            ValueError: `target` が場に出ていない、または技名が不正な場合
+        """
+        self._require_active(target, "最後の技")
+        if name is not None and name not in MOVES:
+            raise ValueError(f"技名が不正です: {name}")
+        known = target.get_move(name) if name is not None else None
+        known_name = name if known is not None else None
+        target.last_move = known if known is not None or name is None else Move(name)
+        target.selected_move_name = known_name
+        target.pp_consumed_move_name = known_name
+        if known_name is not None:
+            target.pp_consumed_moves.add(known_name)
+        target.failed_or_immobile_last_turn = not succeeded
+        target.acted_since_switch_in = name is not None or not succeeded
+
     def _require_active(self, target: Pokemon, what: str) -> None:
         """登場時にリセットされる状態を控えに設定する誤りを防ぐ。"""
         if not any(state.active_index is not None and state.active is target for state in self.states):
@@ -1728,7 +1763,8 @@ class Battle:
                     count: int | None = None,
                     source: Pokemon | None = None,
                     overwrite: bool = True,
-                    force: bool = False) -> bool:
+                    force: bool = False,
+                    elapsed_turns: int | None = None) -> bool:
         """状態異常を直接付与する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*` 系（本メソッド・`set_volatile`/`set_weather`/`set_terrain`）は、対象に
@@ -1755,20 +1791,41 @@ class Battle:
                 タイプ・特性による無効化の判定、イベントの発火（ラムのみ・シンクロ等の発動）、
                 ログの記録を行わず、既存の状態異常は常に上書きする。`name=""` で状態異常なしにする。
                 `source`・`overwrite` は無視する
+            elapsed_turns: 既に経過しているターン数（省略時は0）。もうどくはダメージを受けた回数
+                （次のダメージは最大HPの (elapsed_turns+1)/16）、こおりは行動できなかった回数、
+                ねむりは減ったカウントの数（通常は眠っていて行動できなかった回数）。ねむりで `count` を
+                省略すると、その経過でまだ眠っていることを条件に残りを抽選する。
+                `force=True` で同じ状態異常を指定したときは、`count` か本引数を渡せば値を入れ直す
 
         Returns:
             bool: 付与に成功した場合True（`force=True` では状態異常が変わった場合True。
-                瀕死の対象、同じ状態異常の指定では常にFalse）
+                瀕死の対象、`count`・`elapsed_turns` を省略した同じ状態異常の指定では常にFalse）
+
+        Raises:
+            ValueError: `elapsed_turns` が負、または `count` を省略したねむりで3以上の場合
+                （ねむりは最長でカウント3。このとき盤面は変わらない）
         """
+        if elapsed_turns is not None and (
+            elapsed_turns < 0
+            or (name == "ねむり" and count is None and elapsed_turns >= 3)
+        ):
+            raise ValueError(f"経過ターン数の指定が不正です: {name} {elapsed_turns}")
         if force:
-            return self.ailment_manager.force(target, name, count=count)
-        return self.ailment_manager.apply(target, name, count=count, source=source, overwrite=overwrite)
+            return self.ailment_manager.force(target, name, count=count, elapsed_turns=elapsed_turns)
+        return self.ailment_manager.apply(
+            target, name, count=count, source=source, overwrite=overwrite,
+            elapsed_turns=elapsed_turns or 0,
+        )
 
     def set_volatile(self,
                      target: Pokemon,
                      name: VolatileName,
                      count: int | None = None,
-                     source: Pokemon | None = None) -> bool:
+                     source: Pokemon | None = None,
+                     *,
+                     move_name: MoveName | Literal[""] = "",
+                     hp: int = 0,
+                     bind_damage_ratio: float = 1/8) -> bool:
         """揮発性状態を直接付与する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*`/`activate_*` の動詞の使い分けは `set_ailment` のdocstringを参照。
@@ -1777,12 +1834,21 @@ class Battle:
             target: 対象のポケモン
             name: 揮発性状態名
             count: 継続ターン数
-            source: 揮発性状態の原因となったポケモン
+            source: 揮発性状態の原因となったポケモン（ログと、付与を防ぐ効果の判定に使う）。
+                バインド・にげられない等を「かけた側」は常に場の相手とみなすため、指定に関わらず、
+                付与した時点の相手が場を離れると解除される
+            move_name: 状態に紐づく技（アンコール・かなしばり・こだわり・溜め技等）
+            hp: みがわりの残りHP
+            bind_damage_ratio: バインドのターン終了時ダメージの、最大HPに対する割合
+                （しめつけバンドを持つ相手にかけられた場合は 1/6）
 
         Returns:
             bool: 付与に成功した場合True（既に同じ揮発性状態がある場合は失敗）
         """
-        return self.volatile_manager.apply(target, name, count=count, source=source)
+        return self.volatile_manager.apply(
+            target, name, count=count, source=source,
+            move_name=move_name, hp=hp, bind_damage_ratio=bind_damage_ratio,
+        )
 
     def set_weather(self, name: WeatherName, count: int = 5, overwrite: bool = False) -> bool:
         """天候を直接発動する（シナリオ構築・ダメージ計算検証用）。
@@ -1849,7 +1915,11 @@ class Battle:
         """
         return self.global_manager.activate(name, count)
 
-    def activate_side_field(self, player: Player, name: SideFieldName, count: int) -> bool:
+    def activate_side_field(self,
+                            player: Player,
+                            name: SideFieldName,
+                            count: int,
+                            amount: int | None = None) -> bool:
         """指定プレイヤーのサイドフィールド効果を直接発動する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*`/`activate_*` の動詞の使い分けは `set_ailment` のdocstringを参照。
@@ -1875,12 +1945,29 @@ class Battle:
         Args:
             player: 発動対象のサイドを持つプレイヤー
             name: サイドフィールド効果名
-            count: 層数・持続ターン数（効果による）
+            count: 層数・持続ターン数（効果による）。ねがいごと・みらいよち・はめつのねがいは、
+                発動するまでに残っているターン終了の回数（使ったターンの終了前なら順に 2・3・3）
+            amount: ねがいごとの回復量、みらいよち・はめつのねがいのダメージ（HPの実数値）。
+                省略すると0。既に有効で発動に失敗したときは変えない
 
         Returns:
             bool: 発動に成功した場合True
+
+        Raises:
+            ValueError: 量を持たない効果に `amount` を渡した、または負の場合（盤面は変わらない）
         """
-        return self.get_side(player).activate(name, count)
+        if amount is not None and (amount < 0 or name not in ("ねがいごと", "みらいよち", "はめつのねがい")):
+            raise ValueError(f"amount の指定が不正です: {name} {amount}")
+        side = self.get_side(player)
+        if not side.activate(name, count):
+            return False
+        if amount is not None:
+            field = side.get(name)
+            if name == "ねがいごと":
+                field.heal = amount
+            else:
+                field.damage = amount
+        return True
 
     def set_item(self, target: Pokemon, name: ItemName, source: Pokemon | None = None) -> bool:
         """ポケモンの持ち物を直接設定する（シナリオ構築・ダメージ計算検証用）。

@@ -82,6 +82,32 @@ def test_Player_値ベースのeqを持つPlayer同士を渡すとTypeErrorが�
         Battle(player1, player2)
 
 
+@pytest.mark.parametrize("name,amount", [("リフレクター", 10), ("ねがいごと", -1)])
+def test_activate_side_field_不正な量はValueErrorで発動しない(name, amount: int):
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+
+    with pytest.raises(ValueError):
+        battle.activate_side_field(battle.players[0], name, 5, amount=amount)
+
+    assert not battle.get_side(battle.players[0]).get(name).is_active
+
+
+@pytest.mark.parametrize("name,sign", [("ねがいごと", 1), ("みらいよち", -1), ("はめつのねがい", -1)])
+def test_activate_side_field_遅れて働く効果の量と残りターン(name, sign: int):
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    battle.modify_hp(mon, v=-100)
+    before = mon.hp
+
+    assert battle.activate_side_field(battle.players[0], name, 2, amount=30)
+    assert not battle.activate_side_field(battle.players[0], name, 2, amount=50)
+
+    t.end_turn(battle)
+    assert mon.hp == before
+    t.end_turn(battle)
+    assert mon.hp == before + sign * 30
+
+
 def test_active_side_fields_PlayerとPokemonのどちらを渡しても同じ結果になる():
     """source に Player を渡した場合と、その場に出ているPokemonを渡した場合で
     結果が一致することを確認する"""
@@ -190,6 +216,53 @@ def test_set_ailment_forceは無効化や回復を働かせずそのまま入る
     assert len(battle.event_logger.logs) == n_logs
 
 
+@pytest.mark.parametrize("force", [True, False])
+@pytest.mark.parametrize("elapsed,roll,remaining", [
+    (0, 0.1, 2), (0, 0.9, 3), (1, 0.1, 1), (1, 0.9, 2), (2, 0.1, 1), (2, 0.9, 1)])
+def test_set_ailment_ねむりの経過から残りが決まる(force: bool, elapsed: int, roll: float, remaining: int):
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    t.fix_random(battle, roll)
+
+    battle.set_ailment(mon, "ねむり", force=force, elapsed_turns=elapsed)
+
+    assert (mon.ailment.count, mon.ailment.elapsed_turns) == (remaining, elapsed)
+
+
+@pytest.mark.parametrize("elapsed,first", [(None, 1), (3, 4)])
+def test_set_ailment_もうどくの経過ターンの続きからダメージが増える(elapsed: int | None, first: int):
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+
+    battle.set_ailment(mon, "もうどく", force=True, elapsed_turns=elapsed)
+
+    for n in (first, first + 1):
+        before = mon.hp
+        t.end_turn(battle)
+        assert before - mon.hp == mon.max_hp * n // 16
+
+
+@pytest.mark.parametrize("name,elapsed", [("もうどく", -1), ("ねむり", 3)])
+def test_set_ailment_不正な経過はValueErrorで変わらない(name, elapsed: int):
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+
+    with pytest.raises(ValueError):
+        battle.set_ailment(mon, name, force=True, elapsed_turns=elapsed)
+
+    assert not mon.ailment.is_active
+
+
+def test_set_ailment_同じ状態異常でも経過を渡せば入れ直す():
+    battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    battle.set_ailment(mon, "ねむり", count=3)
+
+    assert not battle.set_ailment(mon, "ねむり", force=True)
+    assert battle.set_ailment(mon, "ねむり", count=1, force=True, elapsed_turns=2)
+    assert (mon.ailment.count, mon.ailment.elapsed_turns) == (1, 2)
+
+
 def test_set_boosts_しろいきり状態でも指定値が入る():
     battle = t.start_battle(
         team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")], side0={"しろいきり": 5})
@@ -251,6 +324,63 @@ def test_set_boosts_特性や持ち物を働かせず指定値がそのまま入
     assert battle.actives[0] is mon
     assert not mon.stat_lowered_this_turn
     assert len(battle.event_logger.logs) == n_logs
+
+
+def test_set_last_move_アンコールの対象になり交代で消える():
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", move_names=["アンコール"])],
+        team1=[Pokemon("カビゴン", move_names=["たいあたり", "のしかかり"]), Pokemon("ピカチュウ")],
+    )
+    foe = battle.actives[1]
+    battle.set_last_move(foe, "のしかかり")
+    assert foe.last_move is foe.moves[1]
+
+    t.run_move(battle, 0, 0)
+    assert foe.volatiles["アンコール"].move_name == "のしかかり"
+
+    t.run_switch(battle, 1, 1)
+    assert (foe.last_move, foe.pp_consumed_move_name, foe.acted_since_switch_in) == (None, None, False)
+
+
+@pytest.mark.parametrize("name,used,succeeded,protected", [
+    ("まもる", "みきり", True, False),
+    ("まもる", "みきり", False, True),
+    ("まもる", "たいあたり", True, True),
+    ("まもる", None, True, True),
+])
+def test_set_last_move_まもる系の連続使用の判定に効く(name, used, succeeded: bool, protected: bool):
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", move_names=[name, "みきり", "たいあたり"])],
+        team1=[Pokemon("カビゴン", move_names=["たいあたり"])],
+    )
+    mon = battle.actives[0]
+    n_logs = len(battle.event_logger.logs)
+
+    battle.set_last_move(mon, used, succeeded=succeeded)
+
+    assert len(battle.event_logger.logs) == n_logs
+    t.reserve_command(battle)
+    battle.step()
+    assert (mon.hp == mon.max_hp) == protected
+
+
+def test_set_last_move_控えと不正な技名はValueError():
+    battle = t.start_battle(team0=[Pokemon("カビゴン"), Pokemon("ピカチュウ")], team1=[Pokemon("カビゴン")])
+
+    with pytest.raises(ValueError):
+        battle.set_last_move(battle.get_team(battle.players[0])[1], "たいあたり")
+    with pytest.raises(ValueError):
+        battle.set_last_move(battle.actives[0], "ほげ")
+
+
+def test_set_last_move_覚えていない技はPPを消費した技にしない():
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", move_names=["ねごと"])], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+
+    battle.set_last_move(mon, "のしかかり")
+
+    assert (mon.last_move_name, mon.pp_consumed_move_name, mon.selected_move_name) == ("のしかかり", None, None)
 
 
 def test_set_terrain_overwriteは同じ地形の残りターンを合わせる():
@@ -328,6 +458,31 @@ def test_set_type_override_控えにはValueError():
         battle.set_type_override(bench, ["こおり"])
     with pytest.raises(ValueError):
         battle.set_ability_activated(bench)
+
+
+def test_set_volatile_バインドの割合とかけた側の退場():
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン"), Pokemon("ピカチュウ")])
+    mon, foe = battle.actives
+
+    battle.set_volatile(mon, "バインド", count=4, source=foe, bind_damage_ratio=1/6)
+    t.end_turn(battle)
+
+    assert mon.max_hp - mon.hp == mon.max_hp // 6
+    t.run_switch(battle, 1, 1)
+    assert not mon.has_volatile("バインド")
+
+
+def test_set_volatile_技とみがわりのHPを渡せる():
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", move_names=["たいあたり", "のしかかり"])], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+
+    battle.set_volatile(mon, "アンコール", count=2, move_name="のしかかり")
+    battle.set_volatile(mon, "みがわり", hp=20)
+
+    assert mon.volatiles["アンコール"].move_name == "のしかかり"
+    assert mon.volatiles["みがわり"].hp == 20
 
 
 def test_set_weather_overwriteは同じ天候の残りターンを合わせる():

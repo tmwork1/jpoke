@@ -11,6 +11,10 @@
 
 - 確定済みの盤面を写すための `Battle.set_type_override` / `get_type_override`（一時的に変わったタイプ）と
   `Battle.set_ability_activated` / `get_ability_activated`（へんげんじざい等をこの登場で使用済みか）を追加
+- 途中の盤面を写すための引数と API を追加（省略時の挙動は従来どおり）: `Battle.set_ailment` の `elapsed_turns`
+  （ねむり・もうどく等の経過）、`Battle.set_volatile` の `move_name` / `hp` / `bind_damage_ratio`、
+  `Battle.activate_side_field` の `amount`（ねがいごとの回復量、みらいよち・はめつのねがいのダメージ）、
+  `Battle.set_last_move`（最後に行った行動。まもる系の連続使用等の判定に使う）
 
 ### Fixed
 

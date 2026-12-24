@@ -206,12 +206,13 @@ power = battle.calc_move_power(attacker, defender, "けたぐり")
 | `get_type_override(target)` | 一時的に変わっているタイプ（変化していなければ `None`） |
 | `set_ability_activated(target, activated=True)` | 1回の登場で1度だけ発動する特性（へんげんじざい・リベロ・おもかげやどし）を使用済みにする。イベント・ログなし。退場するか特性が変わる（メガシンカを含む）と未使用に戻る。場に出ていない対象は `ValueError` |
 | `get_ability_activated(target)` | 上の使用済み状態を返す |
-| `set_ailment(target, name, count=None, source=None, overwrite=True, force=False)` | 状態異常を直接付与する。既定では既存の状態異常があれば上書きするが、タイプ免疫（ほのおタイプへの「やけど」等）やON_BEFORE_APPLY_AILMENT（不眠等の特性による無効化）の判定は通常の付与と同様に行う（これらで阻まれると戻り値`False`で付与されない）。`overwrite=False` にすると既に状態異常があるだけで付与に失敗する。`force=True` は無効化の判定・イベント・ログなしでそのまま差し替える（`name=""` で解除） |
-| `set_volatile(target, name, count=None, source=None)` | 揮発性状態（やどりぎのタネ等）を直接付与する（既に同じ揮発性状態がある場合は失敗） |
+| `set_last_move(target, name, succeeded=True)` | この登場で最後に行った行動を設定する。まもる系・みちづれの連続使用、アンコール・かなしばり・うらみの対象、であいがしら・ねこだまし等の判定が、実際に使った後と同じになる。`name=None` は技を出していない（`succeeded=True` なら登場後に未行動、`False` なら動けなかっただけ）。イベント・ログ・PPの消費なし。場に出ていない対象・不明な技は `ValueError` |
+| `set_ailment(target, name, count=None, source=None, overwrite=True, force=False, elapsed_turns=None)` | 状態異常を直接付与する。既定では既存の状態異常があれば上書きするが、タイプ免疫（ほのおタイプへの「やけど」等）やON_BEFORE_APPLY_AILMENT（不眠等の特性による無効化）の判定は通常の付与と同様に行う（これらで阻まれると戻り値`False`で付与されない）。`overwrite=False` にすると既に状態異常があるだけで付与に失敗する。`force=True` は無効化の判定・イベント・ログなしでそのまま差し替える（`name=""` で解除）。`elapsed_turns` は経過ターン数（もうどく: ダメージを受けた回数、ねむり: 減ったカウント、こおり: 動けなかった回数）。ねむりで `count`（残り）を省くと、その経過でまだ眠っていることを条件に抽選する（3以上は `ValueError`）。`force=True` では `count` か `elapsed_turns` を渡せば同じ状態異常も入れ直す |
+| `set_volatile(target, name, count=None, source=None, *, move_name="", hp=0, bind_damage_ratio=1/8)` | 揮発性状態（やどりぎのタネ等）を直接付与する（既に同じ揮発性状態がある場合は失敗）。`move_name` はアンコール・かなしばり等の対象の技、`hp` はみがわりの残りHP、`bind_damage_ratio` はバインドのダメージの割合（しめつけバンドなら 1/6）。バインド等を「かけた側」は常に場の相手で、その相手が場を離れると解除される |
 | `set_weather(name, count=5, overwrite=False)` | 天候を直接発動する。`overwrite=True` は同じ天候が既に有効なとき残りターン数を `count` に合わせる |
 | `set_terrain(name, count=5, overwrite=False)` | 地形を直接発動する。`overwrite` は `set_weather` と同じ |
 | `activate_global_field(name, count)` | グローバルフィールド効果（じゅうりょく・トリックルーム等）を直接発動する |
-| `activate_side_field(player, name, count)` | 指定プレイヤーのサイドフィールド効果（リフレクター・ステルスロック等）を直接発動する |
+| `activate_side_field(player, name, count, amount=None)` | 指定プレイヤーのサイドフィールド効果（リフレクター・ステルスロック等）を直接発動する。`amount` はねがいごとの回復量、みらいよち・はめつのねがいのダメージ（HPの実数値。ほかの効果に渡すと `ValueError`）で、このときの `count` は発動までに残っているターン終了の回数 |
 | `gain_item(target, name)` | 持ち物を持たないポケモンに新規で持たせる（既に持ち物を持っている場合は失敗） |
 | `set_item(target, name, source=None)` | 現在の持ち物に関わらず任意の持ち物に直接差し替える（`name=""` で取り外し） |
 | `remove_item(target, source=None, track_loss=True)` | 持ち物を取り外す |
@@ -245,6 +246,10 @@ battle.set_weather("あめ", 3, overwrite=True)          # あめふらしで既
 battle.set_boosts(mon, {"atk": -1})                    # 場の効果（シード等）を設定した後、最後に呼ぶ
 battle.set_type_override(mon, ["こおり"])              # へんげんじざいでこおりタイプに変わっている
 battle.set_ability_activated(mon)                      # この登場では、もう発動しない
+battle.set_ailment(foe, "もうどく", force=True, elapsed_turns=2)   # 2回ダメージを受けた後（次は3/16）
+battle.set_last_move(mon, "まもる")                    # 前のターンにまもるが成功している
+battle.activate_side_field(player, "ねがいごと", 1, amount=90)     # このターンの終了時に90回復する
+battle.set_volatile(foe, "バインド", count=3, bind_damage_ratio=1/6)   # しめつけバンド
 ```
 
 #### `set_*` と `activate_*` の使い分け
