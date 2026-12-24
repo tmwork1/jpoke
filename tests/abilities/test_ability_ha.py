@@ -25,6 +25,9 @@ ability_weather_defaultcount = [
 weathers = [x[1] for x in ability_weather_defaultcount]
 strong_weathers = weathers[4:]
 
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+
 
 def test_はがねのせいしん_はがね以外の技は威力補正なし():
     battle = t.start_battle(
@@ -2927,6 +2930,22 @@ def test_へんげんじざい_かがくへんかガスの効果中は発動し�
     assert attacker.types == ["ノーマル"]
 
 
+def test_へんげんじざい_タイプを変える技の後でも発動しもう一度みずびたしを受ける():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="へんげんじざい", move_names=["かえんほうしゃ"])],
+        team1=[Pokemon("カビゴン", move_names=["みずびたし"])],
+        accuracy=100,
+    )
+    mon = battle.actives[0]
+    t.run_move(battle, 1, 0)
+
+    t.run_move(battle, 0, 0)
+    assert mon.types == ["ほのお"]
+    t.run_move(battle, 1, 0)
+
+    assert mon.types == ["みず"]
+
+
 def test_へんげんじざい_テラスタル中は発動しない():
     """テラスタル中はへんげんじざいが発動せず、テラスタイプが維持される。"""
     battle = t.start_battle(
@@ -2957,6 +2976,18 @@ def test_へんげんじざい_でんきタイプでないでんこうそうげ�
     assert defender.hp == hp_before
 
 
+def test_へんげんじざい_ねごとでは出た技のタイプに変化する():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="へんげんじざい", move_names=["ねごと", "かえんほうしゃ"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    battle.set_ailment(battle.actives[0], "ねむり", count=3)
+
+    t.run_move(battle, 0, 0)
+
+    assert battle.actives[0].types == ["ほのお"]
+
+
 def test_へんげんじざい_ほのおタイプでないもえつきるは失敗し発動しない():
     """もえつきるがほのおタイプ不足で失敗する場合、失敗判定がタイプ変化より先に行われるため発動しない。"""
     battle = t.start_battle(
@@ -2972,6 +3003,34 @@ def test_へんげんじざい_ほのおタイプでないもえつきるは失�
     assert battle.move_executor.action_success is False
     assert attacker.types == ["ノーマル"]
     assert defender.hp == hp_before
+
+
+def test_へんげんじざい_まもるの連続使用が失敗したときは発動しない():
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", ability_name="へんげんじざい", move_names=["まもる"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    mon = battle.actives[0]
+    t.run_move(battle, 0, 0)
+    battle.set_type_override(mon, ["こおり"])
+
+    t.run_move(battle, 0, 0)
+
+    assert (mon.types, battle.get_ability_activated(mon)) == (["こおり"], False)
+
+
+@pytest.mark.parametrize("volatile", ["まもる", "あなをほる"])
+def test_へんげんじざい_まもる状態や姿を隠した相手に防がれても発動する(volatile: str):
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="へんげんじざい", move_names=["たいあたり"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    battle.set_volatile(battle.actives[1], volatile, count=1)
+
+    t.run_move(battle, 0, 0)
+
+    assert battle.actives[1].hp == battle.actives[1].max_hp
+    assert battle.actives[0].types == ["ノーマル"]
 
 
 def test_へんげんじざい_もりののろいで追加されたタイプは発動時にリセットされる():
@@ -3024,6 +3083,21 @@ def test_へんげんじざい_交代でリセットされ再発動できる():
     assert mon.types == ["ほのお"]
 
 
+@pytest.mark.parametrize("move", ["ねこだまし", "カウンター", "とっておき", "ねむる", "なげつける", "ふいうち", "いびき"])
+def test_へんげんじざい_使用条件を満たさず失敗した技では発動しない(move: str):
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", ability_name="へんげんじざい", move_names=[move, "でんきショック"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    mon = battle.actives[0]
+    battle.set_type_override(mon, ["こおり"])  # どの技のタイプとも異なるタイプにしておく
+    mon.acted_since_switch_in = True
+
+    t.run_move(battle, 0, 0)
+
+    assert (mon.types, battle.get_ability_activated(mon)) == (["こおり"], False)
+
+
 def test_へんげんじざい_単タイプで技タイプと一致する場合は発動しない():
     """既に単タイプで使用技のタイプと一致している場合は特性が発動しない。"""
     battle = t.start_battle(
@@ -3064,6 +3138,45 @@ def test_へんげんじざい_変化技でも発動する():
 
     t.run_move(battle, 0, 0)
     assert attacker.types == ["ほのお"]
+
+
+@pytest.mark.parametrize("move, expected", [("ソーラービーム", ["くさ"]), ("みらいよち", ["でんき"])])
+def test_へんげんじざい_溜め技はためるターンに発動しみらいよちでは発動しない(move: str, expected: list):
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="へんげんじざい", move_names=[move])],
+        team1=[Pokemon("カビゴン")],
+    )
+
+    t.run_move(battle, 0, 0)
+
+    assert battle.actives[0].types == expected
+
+
+def test_へんげんじざい_発動後にみずびたしを受けるとみずタイプになり別の技では戻らない():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="へんげんじざい", move_names=["たいあたり", "かえんほうしゃ"])],
+        team1=[Pokemon("カビゴン", move_names=["みずびたし"])],
+        accuracy=100,
+    )
+    t.run_move(battle, 0, 0)
+
+    t.run_move(battle, 1, 0)
+    assert battle.actives[0].types == ["みず"]
+    t.run_move(battle, 0, 1)
+
+    assert battle.actives[0].types == ["みず"]
+
+
+@pytest.mark.parametrize("ability, move", [("じょおうのいげん", "でんこうせっか"), ("しめりけ", "じばく")])
+def test_へんげんじざい_相手の特性で技が出せないときは発動しない(ability: str, move: str):
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="へんげんじざい", move_names=[move])],
+        team1=[Pokemon("カビゴン", ability_name=ability)],
+    )
+
+    t.run_move(battle, 0, 0)
+
+    assert battle.actives[0].types == ["でんき"]
 
 
 def test_へんげんじざい_複合タイプの片方が技タイプと一致していても単タイプになる():
@@ -3165,6 +3278,19 @@ def test_へんしょく_特性によるタイプ変換後の技タイプにな�
     _, defender = battle.actives
     t.run_move(battle, 0)
     assert defender.types == ["フェアリー"]
+
+
+def test_へんしょく_発動するともりののろいで追加されたタイプは消える():
+    battle = t.start_battle(
+        team0=[Pokemon("カクレオン", ability_name="へんしょく")],
+        team1=[Pokemon("カビゴン", move_names=["もりののろい", "みずでっぽう"])],
+        accuracy=100,
+    )
+    t.run_move(battle, 1, 0)
+
+    t.run_move(battle, 1, 1)
+
+    assert battle.actives[0].types == ["みず"]
 
 
 def test_ヘヴィメタル_おもさが基本値の2倍になる():
@@ -3801,7 +3927,3 @@ def test_ポイズンヒール_同ターンに瀕死になったポケモンは�
     t.end_turn(battle)
     assert mon.hp == 0
     assert mon.fainted
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])

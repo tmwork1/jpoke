@@ -15,6 +15,9 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 ## 変更履歴
 
+- [ ] 2026-12-24 feature/bot-feedback-types: 公開 API `Battle.set_type_override` / `get_type_override` / `set_ability_activated` / `get_ability_activated` を追加（イベント・ログなし、場の個体のみ。観測で未公開の特性に差し替えるときも使用済みを引き継ぐ）
+- [ ] 2026-12-24 feature/bot-feedback-types: `data/ability.py`・`data/volatile.py`・`data/moves/`: へんげんじざい・リベロを ON_TRY_MOVE_1 の priority=60 へ（溜め技のみ ON_MOVE_CHARGE でも判定する `へんげんじざい_change_type_on_charge` を追加、ねごと等では発動しない）。まもる系・みちづれの連続使用とかえんのまもり_check を ON_TRY_MOVE_1 の 30 へ、しめりけを 30、姿を隠した相手の判定を 90 へ
+- [ ] 2026-12-24 feature/bot-feedback-types: `model/pokemon.py` `Pokemon.clear_type_changes` を追加し、タイプ変化は後から起きたものを有効にした（特性・技・揮発状態・へんしん・`set_form`〈メガシンカを含む〉で、それまでの変化を消す。ぎたいは追加タイプを残す）。みずびたし・まほうのこな・もりののろい・ハロウィンは、上書きされて残った同名の揮発状態を外してから付与する
 - [ ] 2026-12-22 feature/bot-feedback-set-boosts: 公開 API `Battle.set_boosts(target, boosts)` を追加（全能力のランクを絶対値で設定、イベント・ログなし）、`Battle.set_ailment` に `force`、`Battle.set_weather` / `set_terrain` に `overwrite` を追加（既定の挙動は不変）
 - [ ] 2026-12-22 feature/bot-feedback-unsupported: `data/moves/`・`data/volatile.py`: 技スターアサルト・たこがため、揮発状態たこがため、`StatChangeReason` の `たこがため` を追加（`MOVES` の件数・並びが変わるので、ゆびをふるの抽選候補も変わる）
 - [ ] 2026-12-22 feature/bot-feedback-unsupported: `handlers/ability.py` `ミラーアーマー_reflect_stat_drop`: 発生源の無い（`source=None`）低下と、たこがため状態による低下は跳ね返さずそのまま受ける（`source=None` は従来 AttributeError）

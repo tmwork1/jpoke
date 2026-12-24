@@ -55,7 +55,7 @@ VOLATILES: dict[str, VolatileData] = {
             Event.ON_TRY_MOVE_1: h.VolatileHandler(
                 h.あなをほる_can_hit_hidden_target,
                 subject_spec="defender:self",
-                priority=50,
+                priority=90,
             ),
             # 2ターン目の技実行完了時にため状態を解除する。命中・命中失敗に加えて
             # タイプ相性による無効化等（move_executor._check_hit_by_type等の早期return
@@ -360,7 +360,7 @@ VOLATILES: dict[str, VolatileData] = {
             Event.ON_TRY_MOVE_1: h.VolatileHandler(
                 h.シャドーダイブ_can_hit_hidden_target,
                 subject_spec="defender:self",
-                priority=50,
+                priority=90,
             ),
             # 2ターン目の技実行完了時にため状態を解除する。命中・命中失敗に加えて
             # タイプ相性による無効化等（move_executor._check_hit_by_type等の早期return
@@ -444,7 +444,7 @@ VOLATILES: dict[str, VolatileData] = {
             Event.ON_TRY_MOVE_1: h.VolatileHandler(
                 h.そらをとぶ_can_hit_hidden_target,
                 subject_spec="defender:self",
-                priority=50,
+                priority=90,
             ),
             # 2ターン目の技実行完了時にため状態を解除する。命中・命中失敗に加えて
             # タイプ相性による無効化等（move_executor._check_hit_by_type等の早期return
@@ -590,7 +590,7 @@ VOLATILES: dict[str, VolatileData] = {
             Event.ON_TRY_MOVE_1: h.VolatileHandler(
                 h.ダイビング_can_hit_hidden_target,
                 subject_spec="defender:self",
-                priority=50,
+                priority=90,
             ),
             # 2ターン目の技実行完了時にため状態を解除する。命中・命中失敗に加えて
             # タイプ相性による無効化等（move_executor._check_hit_by_type等の早期return

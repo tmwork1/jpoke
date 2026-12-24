@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from jpoke.core import Battle, AttackContext
     from jpoke.model import Pokemon
 
-from jpoke.types import AbilityName, MoveName, SideFieldName, Stat, Type
+from jpoke.types import AbilityName, MoveName, SideFieldName, Stat, Type, VolatileName
 from jpoke.utils.math import round_half_up
 
 from jpoke.enums import Event, Interrupt, LogCode
@@ -97,6 +97,22 @@ _INSTRUCT_BLOCKED_MOVES: frozenset[str] = frozenset({
     # スターモービル専用技
     "ダークアクセル", "バーンアクセル", "ファイトアクセル", "ポイズンアクセル", "マジカルアクセル",
 })
+
+def _apply_type_volatile_to_defender(battle: Battle,
+                                     ctx: AttackContext,
+                                     value: Any,
+                                     volatile: VolatileName) -> HandlerReturn:
+    """相手のタイプを変える揮発性状態（みずびたし・もりののろい等）を付与する。
+
+    付与後にへんげんじざい等で別のタイプに変わると、揮発性状態だけが残る。その状態で
+    もう一度使ったときに「付与済み」で失敗しないよう、残っているものを外してから付与する
+    （タイプが変わらない場合の失敗は、各技の can_apply が先に判定する）。
+    """
+    assert ctx.defender is not None
+    if ctx.defender.has_volatile(volatile):
+        battle.volatile_manager.remove(ctx.defender, volatile)
+    return apply_volatile_to_defender(battle, ctx, value, volatile=volatile)
+
 
 def _blocked_by_ougon_no_karada(battle: Battle, mon: Pokemon) -> bool:
     """おうごんのからだ特性: 自分含む全員が対象の変化技（おちゃかい・ほろびのうたなど）に
@@ -1682,8 +1698,8 @@ def テクスチャー2_apply(battle: Battle, ctx: AttackContext, value: Any) ->
     """
     candidates = テクスチャー2_取得_変更候補タイプ(ctx.attacker, ctx.defender)
     chosen = battle.random.choice(candidates)
+    ctx.attacker.clear_type_changes()
     ctx.attacker.move_override_types = [chosen]
-    ctx.attacker.added_types = []
     return HandlerReturn(value=value)
 
 
@@ -1761,8 +1777,8 @@ def テクスチャー_apply(battle: Battle, ctx: AttackContext, value: Any) -> 
     """
     attacker = ctx.attacker
     top_type = attacker.moves[0].data.type
+    attacker.clear_type_changes()
     attacker.move_override_types = [top_type]
-    attacker.added_types = []
     return HandlerReturn(value=value)
 
 
@@ -2450,7 +2466,7 @@ def はらだいこ_can_apply(battle: Battle, ctx: AttackContext, value: Any) ->
 
 def ハロウィン_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """ハロウィンの効果: 相手にハロウィン状態を付与してゴーストタイプを追加する。"""
-    return apply_volatile_to_defender(battle, ctx, value, volatile="ハロウィン")
+    return _apply_type_volatile_to_defender(battle, ctx, value, volatile="ハロウィン")
 
 
 def ハロウィン_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -2922,7 +2938,7 @@ def まねっこ_suppress_pp(battle: Battle, ctx: AttackContext, value: Any) -> 
 
 def まほうのこな_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """まほうのこなの効果: 相手にまほうのこな状態を付与してエスパー単タイプに変える。"""
-    return apply_volatile_to_defender(battle, ctx, value, volatile="まほうのこな")
+    return _apply_type_volatile_to_defender(battle, ctx, value, volatile="まほうのこな")
 
 
 def まほうのこな_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -3060,7 +3076,7 @@ def ミストフィールド_activate_terrain(battle: Battle, ctx: AttackContext
 
 def みずびたし_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """みずびたしの効果: 相手に「みずびたし」状態を付与してみずタイプに変える。"""
-    return apply_volatile_to_defender(battle, ctx, value, volatile="みずびたし")
+    return _apply_type_volatile_to_defender(battle, ctx, value, volatile="みずびたし")
 
 
 def みずびたし_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -3116,9 +3132,10 @@ def ミラータイプ_apply(battle: Battle, ctx: AttackContext, value: Any) -> 
     """
     attacker = ctx.attacker
     defender = ctx.defender
-    attacker.move_override_types = ミラータイプ_取得_対象タイプ(defender)
-    # added_types（もりののろい・ハロウィン等の追加タイプ）をリセットする
-    attacker.added_types = []
+    copied_types = ミラータイプ_取得_対象タイプ(defender)
+    # added_types（もりののろい・ハロウィン等の追加タイプ）を含む、それまでの変化を消す
+    attacker.clear_type_changes()
+    attacker.move_override_types = copied_types
     return HandlerReturn(value=value)
 
 
@@ -3216,7 +3233,7 @@ def メロメロ_check_gender(battle: Battle, ctx: AttackContext, value: Any) ->
 
 def もりののろい_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
     """もりののろいの効果: 相手にもりののろい状態を付与してくさタイプを追加する。"""
-    return apply_volatile_to_defender(battle, ctx, value, volatile="もりののろい")
+    return _apply_type_volatile_to_defender(battle, ctx, value, volatile="もりののろい")
 
 
 def もりののろい_can_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:

@@ -202,6 +202,10 @@ power = battle.calc_move_power(attacker, defender, "けたぐり")
 | `faint(target, source=None, reason="")` | 対象を即座にひんしにする（`modify_hp(v=-target.max_hp)` の薄いラッパー） |
 | `modify_stats(target, stats, source=None, reason="")` | 複数の能力ランクを同時に変更する（加算。まけんき・しろいハーブ等が通常どおり発動する） |
 | `set_boosts(target, boosts)` | 能力ランクを指定した値そのものにする。イベント・ログなし。全能力をまとめて設定し、`boosts` に無い能力は0になる。`hp`・不明な能力名・-6〜+6の範囲外は `ValueError` |
+| `set_type_override(target, types)` | 一時的に変わったタイプを指定した値そのものにする（へんげんじざい・みずびたし・もりののろい等、原因を問わない）。`types` は追加タイプを含む「いまのタイプ」全体で、空ならタイプなし、`None` なら元に戻す。イベント・ログなし。退場・フォルムチェンジ・メガシンカで元に戻る。場に出ていない対象・不正なタイプは `ValueError` |
+| `get_type_override(target)` | 一時的に変わっているタイプ（変化していなければ `None`） |
+| `set_ability_activated(target, activated=True)` | 1回の登場で1度だけ発動する特性（へんげんじざい・リベロ・おもかげやどし）を使用済みにする。イベント・ログなし。退場するか特性が変わる（メガシンカを含む）と未使用に戻る。場に出ていない対象は `ValueError` |
+| `get_ability_activated(target)` | 上の使用済み状態を返す |
 | `set_ailment(target, name, count=None, source=None, overwrite=True, force=False)` | 状態異常を直接付与する。既定では既存の状態異常があれば上書きするが、タイプ免疫（ほのおタイプへの「やけど」等）やON_BEFORE_APPLY_AILMENT（不眠等の特性による無効化）の判定は通常の付与と同様に行う（これらで阻まれると戻り値`False`で付与されない）。`overwrite=False` にすると既に状態異常があるだけで付与に失敗する。`force=True` は無効化の判定・イベント・ログなしでそのまま差し替える（`name=""` で解除） |
 | `set_volatile(target, name, count=None, source=None)` | 揮発性状態（やどりぎのタネ等）を直接付与する（既に同じ揮発性状態がある場合は失敗） |
 | `set_weather(name, count=5, overwrite=False)` | 天候を直接発動する。`overwrite=True` は同じ天候が既に有効なとき残りターン数を `count` に合わせる |
@@ -239,6 +243,8 @@ battle.start()
 battle.set_ailment(mon, "まひ", force=True)            # ラムのみ・じゅうなん等を働かせない
 battle.set_weather("あめ", 3, overwrite=True)          # あめふらしで既に雨でも残り3ターンにする
 battle.set_boosts(mon, {"atk": -1})                    # 場の効果（シード等）を設定した後、最後に呼ぶ
+battle.set_type_override(mon, ["こおり"])              # へんげんじざいでこおりタイプに変わっている
+battle.set_ability_activated(mon)                      # この登場では、もう発動しない
 ```
 
 #### `set_*` と `activate_*` の使い分け

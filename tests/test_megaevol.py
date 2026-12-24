@@ -238,3 +238,19 @@ def test_メガシンカ_直後に特性が起動する():
     assert mon.name == "メガバンギラス"
     assert mon.ability.name == "すなおこし"
     assert battle.weather.name == "すなあらし"
+
+
+def test_メガシンカすると変わっていたタイプが戻り登場時1回の特性を再び使える():
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="へんげんじざい", item_name="ゲッコウガナイト",
+                       move_names=["れいとうビーム", "まもる"])],
+        team1=[Pokemon("カビゴン", move_names=["はねる"])],
+    )
+    mon = battle.actives[0]
+    battle.set_type_override(mon, ["こおり"])
+    battle.set_ability_activated(mon)
+
+    mon.megaevolve()
+
+    assert (mon.name, mon.types) == ("メガゲッコウガ", ["みず", "あく"])
+    assert not battle.get_ability_activated(mon)

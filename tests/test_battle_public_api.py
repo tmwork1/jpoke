@@ -139,6 +139,25 @@ def test_active_side_fields_非アクティブなFieldが混ざらない():
     assert all(f.name != "" for f in fields)
 
 
+def test_set_ability_activated_使用済みにするとへんげんじざいが発動せず交代で戻る():
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", ability_name="へんげんじざい", move_names=["たいあたり"]), Pokemon("カビゴン")],
+        team1=[Pokemon("カビゴン")],
+    )
+    mon = battle.actives[0]
+    n_logs = len(battle.event_logger.logs)
+
+    battle.set_ability_activated(mon)
+
+    assert battle.get_ability_activated(mon)
+    assert len(battle.event_logger.logs) == n_logs
+    t.run_move(battle, 0, 0)
+    assert mon.types == ["でんき"]
+    t.run_switch(battle, 0, 1)
+    t.run_switch(battle, 0, 0)
+    assert not battle.get_ability_activated(mon)
+
+
 def test_set_ailment_forceで入れた状態異常はターン末に働き空文字列で消せる():
     battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
     mon = battle.actives[0]
@@ -240,6 +259,75 @@ def test_set_terrain_overwriteは同じ地形の残りターンを合わせる()
 
     assert battle.set_terrain("エレキフィールド", 2, overwrite=True)
     assert (battle.terrain.name, battle.terrain.count) == ("エレキフィールド", 2)
+
+
+def test_set_type_override_Noneは元のタイプに戻す():
+    battle = t.start_battle(team0=[Pokemon("ゲッコウガ")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    battle.set_volatile(mon, "みずびたし")
+
+    battle.set_type_override(mon, None)
+
+    assert (mon.types, battle.get_type_override(mon)) == (["みず", "あく"], None)
+
+
+@pytest.mark.parametrize("revealed", [True, False])
+def test_set_type_override_と使用済みはコピーと相手の観測に引き継がれる(revealed: bool):
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン")],
+        team1=[Pokemon("エースバーン", ability_name="リベロ", move_names=["かえんボール"])],
+    )
+    mon = battle.actives[1]
+    mon.ability.revealed = revealed
+    battle.set_type_override(mon, ["かくとう"])
+    battle.set_ability_activated(mon)
+
+    copied = battle.copy()
+    observed = battle.build_observation(battle.players[0])
+
+    for b in (copied, observed, observed.copy()):
+        assert b.get_type_override(b.actives[1]) == ["かくとう"]
+        assert b.get_ability_activated(b.actives[1])
+
+
+@pytest.mark.parametrize("types", [["ほげ"], [""], ["ステラ"], ["みず", "みず"], ["みず", "あく", "くさ", "ゴースト", "ほのお"]])
+def test_set_type_override_不正なタイプはValueErrorで変わらない(types: list):
+    battle = t.start_battle(team0=[Pokemon("ゲッコウガ")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    battle.set_type_override(mon, ["こおり"])
+
+    with pytest.raises(ValueError):
+        battle.set_type_override(mon, types)
+
+    assert mon.types == ["こおり"]
+
+
+@pytest.mark.parametrize("types", [["こおり"], ["みず", "あく", "くさ"], []])
+def test_set_type_override_指定値になりイベントもログも出ず交代で戻る(types: list):
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ"), Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    assert battle.get_type_override(mon) is None
+    battle.set_volatile(mon, "もりののろい")
+    n_logs = len(battle.event_logger.logs)
+
+    battle.set_type_override(mon, types)
+
+    assert (mon.types, battle.get_type_override(mon)) == (types, types)
+    assert len(battle.event_logger.logs) == n_logs
+    t.run_switch(battle, 0, 1)
+    assert (mon.types, battle.get_type_override(mon)) == (["みず", "あく"], None)
+
+
+def test_set_type_override_控えにはValueError():
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン"), Pokemon("ゲッコウガ")], team1=[Pokemon("カビゴン")])
+    bench = battle.get_team(battle.players[0])[1]
+
+    with pytest.raises(ValueError):
+        battle.set_type_override(bench, ["こおり"])
+    with pytest.raises(ValueError):
+        battle.set_ability_activated(bench)
 
 
 def test_set_weather_overwriteは同じ天候の残りターンを合わせる():
