@@ -2,7 +2,7 @@
 
 import pytest
 
-from jpoke import Pokemon
+from jpoke import Command, Pokemon
 from jpoke.data.move import MOVES
 from .. import test_utils as t
 
@@ -689,6 +689,34 @@ def test_まもる_使用した同ターンに相手の攻撃技をブロック�
     t.run_move(battle, 1)  # カビゴン: たいあたり → まもるでブロックされる
     assert not battle.move_executor.move_success
     assert protected_mon.hp == hp_before
+
+
+@pytest.mark.parametrize("move", ["まもる", "こらえる", "ワイドガード"])
+def test_まもる系_相手が交代したターンは失敗し次のターンは成功する(move: str):
+    """まもる系: 相手が先に交代していると、そのターンの最後の行動になるため失敗する。"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", move_names=[move])],
+        team1=[Pokemon("ピカチュウ", move_names=["はねる"]), Pokemon("ライチュウ", move_names=["はねる"])],
+    )
+    p0, p1 = battle.players
+
+    battle.step({p0: Command.MOVE_0, p1: Command.SWITCH_1})
+    assert battle.states[0].last_move_succeeded is False
+
+    battle.step({p0: Command.MOVE_0, p1: Command.MOVE_0})
+    assert battle.states[0].last_move_succeeded is True
+
+
+def test_まもる系_先に使った側は成功し後から使った側は失敗する():
+    """まもる系: 両者が使うと、素早さが低い側はそのターンの最後の行動になるため失敗する。"""
+    battle = t.start_battle(
+        team0=[Pokemon("ピカチュウ", move_names=["まもる"])],
+        team1=[Pokemon("カビゴン", move_names=["まもる"])],
+    )
+
+    battle.step({p: Command.MOVE_0 for p in battle.players})
+
+    assert [s.last_move_succeeded for s in battle.states] == [True, False]
 
 
 def test_まもる系_2ターン目は失敗する():

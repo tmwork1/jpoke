@@ -4005,6 +4005,9 @@ def へんげんじざい_change_type(battle: Battle, ctx: AttackContext, value:
     もりののろい/ハロウィンによる追加タイプ（added_types）を持っている場合は
     複数タイプ扱いになるため発動条件を満たすが、発動時にはその追加タイプも
     リセットして技タイプの単タイプにする。
+
+    ゴーストタイプ以外が使うのろいは、対象が自分に決まった後でゴーストタイプに変わるため、
+    対象を使用者自身にする（自分を呪う。.internal/spec/moves/のろい.md）。
     """
     move_type = ctx.move.type
 
@@ -4015,6 +4018,8 @@ def へんげんじざい_change_type(battle: Battle, ctx: AttackContext, value:
         and not ctx.attacker.is_terastallized
         and [move_type] != ctx.attacker.types
     ):
+        if ctx.move.name == "のろい" and not ctx.attacker.has_type("ゴースト"):
+            ctx.defender = ctx.attacker
         ctx.attacker.clear_type_changes()
         ctx.attacker.ability_override_type = move_type
         ctx.attacker.ability.activated_since_switch_in = True

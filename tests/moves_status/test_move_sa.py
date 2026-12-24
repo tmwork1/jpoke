@@ -2234,7 +2234,7 @@ def test_ソウルビート_HPが最大の3分の1以下なら失敗しHPも減�
     assert attacker.hp == hp_before
     assert attacker.boosts["atk"] == 0
     assert attacker.boosts["spe"] == 0
-    assert battle.move_executor.move_applied is False
+    assert battle.move_executor.move_success is False
 
 
 def test_ソウルビート_すべてのランクが最大なら失敗しHPも減らない():

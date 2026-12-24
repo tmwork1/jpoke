@@ -215,7 +215,7 @@
 | `protect_counter: int` | （専用の数値カウンターは存在しない。まもる系連続使用の成否は
   `executed_move`（protectフラグの有無）と `failed_or_immobile_last_turn` の組み合わせで
   都度判定する決定的な二値チェックに再実装済み。`handlers/move_status.py` の
-  `まもる系_連続使用失敗チェック` 参照） | poke-envの数値カウンター概念自体が存在しない | B-4（ただし変換元の数値がないため実質対象外） |
+  `まもる系_失敗チェック` 参照） | poke-envの数値カウンター概念自体が存在しない | B-4（ただし変換元の数値がないため実質対象外） |
 | `gender: PokemonGender` | `gender: Gender`（値: `"male" / "female" / ""`） | 型名のみ違い（値は英語化済みで互換） | C: 型名 `Gender` は改名しない（ユーザー判断） |
 | `stab_multiplier: float` | （なし） | jpoke 非対応 | C: 対象外 |
 

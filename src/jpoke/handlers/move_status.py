@@ -1487,14 +1487,26 @@ def そうでん_try_move(battle: Battle, ctx: AttackContext, value: Any) -> Han
     return HandlerReturn(value=value)
 
 
-def ソウルビート_check(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
-    """ソウルビートの使用条件チェック: HPが最大HPの1/3以下、またはこうげき・ぼうぎょ・とくこう・とくぼう・すばやさが
-    すべて+6ならば失敗する。"""
+def ソウルビート_check_hp(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """ソウルビートの使用条件チェック: HPが最大HPの1/3以下ならば失敗する。
+
+    みがわり・はらだいことは異なり、HP不足で失敗したときは へんげんじざい・リベロ が発動しない
+    （.internal/spec/abilities/へんげんじざい.md）ため、能力ランクの判定とは分けて先に行う。
+    """
     mon = ctx.attacker
-    if (
-        mon.hp <= mon.max_hp // 3
-        or all(mon.boosts[stat] >= 6 for stat in ("atk", "def", "spa", "spd", "spe"))
-    ):
+    if mon.hp <= mon.max_hp // 3:
+        battle.add_event_log(
+            mon, LogCode.MOVE_FAILED,
+            payload=FailureLogPayload(move=ctx.move.name, display_reason="ソウルビート")
+        )
+        return HandlerReturn(value=False, stop_event=True)
+    return HandlerReturn(value=value)
+
+
+def ソウルビート_check_ranks(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """ソウルビートの使用条件チェック: こうげき・ぼうぎょ・とくこう・とくぼう・すばやさがすべて+6ならば失敗する。"""
+    mon = ctx.attacker
+    if all(mon.boosts[stat] >= 6 for stat in ("atk", "def", "spa", "spd", "spe")):
         battle.add_event_log(
             mon, LogCode.MOVE_FAILED,
             payload=FailureLogPayload(move=ctx.move.name, display_reason="ソウルビート")
@@ -2344,6 +2356,8 @@ def のろい_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerRe
 
     ゴーストタイプ: 自分のHPを最大HPの1/2（切り捨て）消費し、相手をのろい状態にする。
     ゴーストタイプ以外: こうげき・ぼうぎょを1段階上げ、すばやさを1段階下げる。
+    へんげんじざい・リベロでゴーストタイプに変わったときは、対象が使用者自身になっている
+    （`へんげんじざい_change_type`）。
     """
     mon = ctx.attacker
     if mon.has_type("ゴースト"):
@@ -2351,6 +2365,9 @@ def のろい_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerRe
         # reason="self_cost": マジックガードでも防げない自己HP消費として扱う
         cost = mon.max_hp // 2
         battle.modify_hp(mon, v=-cost, reason="self_cost", source=mon)
+        if not ctx.is_foe_target() and mon.fainted:
+            # へんげんじざい・リベロで自分を呪い、HP消費でひんしになった
+            return HandlerReturn(value=value)
         return apply_volatile_to_defender(battle, ctx, value, volatile="のろい")
     else:
         # 鈍い: こうげき・ぼうぎょ上昇、すばやさ低下
@@ -2962,8 +2979,11 @@ def まもる_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerRe
     return apply_volatile_to_attacker(battle, ctx, value, volatile="まもる")
 
 
-def まもる系_連続使用失敗チェック(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
-    """守る系技の連続使用失敗チェック。
+def まもる系_失敗チェック(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
+    """守る系技の失敗チェック（ターンの最後の行動・連続使用）。
+
+    このターンに相手の行動が残っていなければ必ず失敗する（相手が交代した・先に行動した・
+    ひんしや割り込み交代で行動権を失った場合。.internal/spec/moves/まもる.md）。
 
     直前の行動が守る系の技（protect フラグを持つ技）で、かつ成功していた場合、
     今ターンの守る系技を失敗させる。failed_or_immobile_last_turn を併せて見る
@@ -2975,6 +2995,12 @@ def まもる系_連続使用失敗チェック(battle: Battle, ctx: AttackConte
     last_move 単独では連続使用と1回休みを区別できない。
     """
     mon = ctx.attacker
+    if not battle.query.has_pending_action_at(1 - battle.index_of_mon(mon)):
+        battle.add_event_log(
+            mon, LogCode.MOVE_FAILED,
+            payload=FailureLogPayload(move=ctx.move.name, display_reason="まもる系_最後の行動")
+        )
+        return HandlerReturn(value=False, stop_event=True)
     if (
         mon.last_move is not None
         and mon.last_move.has_flag("protect")
@@ -3104,7 +3130,7 @@ def みちづれ_連続使用失敗チェック(battle: Battle, ctx: AttackConte
     """みちづれの連続使用失敗チェック（第七世代以降）。
 
     直前の自分の行動で成功裏にみちづれを使用していた場合、今回のみちづれは失敗する
-    （まもる系_連続使用失敗チェックと同じパターン。failed_or_immobile_last_turn を
+    （まもる系_失敗チェックと同じパターン。failed_or_immobile_last_turn を
     併せて見る理由もそちらのdocstring参照）。
     """
     mon = ctx.attacker

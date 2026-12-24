@@ -3127,6 +3127,57 @@ def test_へんげんじざい_同一滞在で1回のみ発動():
     assert attacker.types == ["ノーマル"]
 
 
+@pytest.mark.parametrize("move, hp, item, expected", [
+    ("ソウルビート", 1, "", False),
+    ("みがわり", 1, "", True),
+    ("ポルターガイスト", None, "", False),
+    ("ポルターガイスト", None, "たべのこし", True),
+])
+def test_へんげんじざい_ソウルビートのHP不足とポルターガイストの相手の持ち物なしでは発動しない(move, hp, item, expected):
+    battle = t.start_battle(
+        team0=[Pokemon("カイリュー", ability_name="へんげんじざい", move_names=[move])],
+        team1=[Pokemon("ピカチュウ", item_name=item)],
+        accuracy=100,
+    )
+    mon = battle.actives[0]
+    if hp is not None:
+        mon.hp = hp
+
+    t.run_move(battle, 0)
+
+    assert mon.ability.activated_since_switch_in is expected
+
+
+def test_へんげんじざい_ゴーストタイプ以外が使うのろいは自分を呪う():
+    """へんげんじざい: 対象が自分に決まった後でゴーストタイプに変わるため、使用者自身がのろい状態になる。"""
+    battle = t.start_battle(
+        team0=[Pokemon("ゲッコウガ", ability_name="へんげんじざい", move_names=["のろい"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    attacker, defender = battle.actives
+
+    t.run_move(battle, 0)
+    assert attacker.types == ["ゴースト"]
+    assert attacker.has_volatile("のろい") and not defender.has_volatile("のろい")
+    assert attacker.hp == attacker.max_hp - attacker.max_hp // 2
+
+    t.run_move(battle, 0)
+    assert defender.has_volatile("のろい")
+
+
+def test_へんげんじざい_ゴーストタイプを含むのろいは相手を呪う():
+    battle = t.start_battle(
+        team0=[Pokemon("ゲンガー", ability_name="へんげんじざい", move_names=["のろい"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    attacker, defender = battle.actives
+
+    t.run_move(battle, 0)
+
+    assert attacker.types == ["ゴースト"]
+    assert defender.has_volatile("のろい") and not attacker.has_volatile("のろい")
+
+
 def test_へんげんじざい_変化技でも発動する():
     """攻撃技だけでなく変化技を使用したときも発動する。"""
     battle = t.start_battle(

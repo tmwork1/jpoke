@@ -199,6 +199,22 @@ class PokemonQuery:
             return None
         return order[0] != index
 
+    def has_pending_action_at(self, index: int) -> bool:
+        """席 index の行動がこのターンにまだ残っているかを返す（内部用）。
+
+        行動順の決定前（step の外から技を直接実行した場合を含む）は True。交代した・行動を終えた・
+        ひんしや割り込み交代で行動権を失った席は False。
+        """
+        if not self.battle.turn_controller.action_order:
+            return True
+        state = self.battle.state(index)
+        return (
+            state.command_reserved()
+            and not state.has_switched
+            and state.active is not None
+            and not state.active.fainted
+        )
+
     def is_hazard_immune(self, pokemon: Pokemon) -> bool:
         """エントリーハザードへの免疫があるか判定する。"""
         return self._events.emit(
