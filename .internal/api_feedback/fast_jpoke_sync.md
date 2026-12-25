@@ -8,7 +8,7 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 - 追記の対象: ダメージ計算/ハンドラ/データ (pokedex・技・特性・持ち物) の変更、`jpoke.*` 公開 API の追加・契約変更。
   docs のみ・テストのみ・性能に無関係な内部リファクタは不要。
-- 書式: `- [ ] YYYY-MM-DD <ブランチ/commit>: <ファイル・関数>: <変化>`
+- 書式: `- [x] YYYY-MM-DD <ブランチ/commit>: <ファイル・関数>: <変化>`
 - jpoke のブランチを main へマージする前に、挙動変更があればこの表へ追記したかを確認する。
 - fast-jpoke 側の確認: `git log --since=<最終 [x] の日付> -- src/jpoke/data src/jpoke/handlers src/jpoke/core`
   と、この表の `[ ]` の両方を見る (追記漏れ対策)。
