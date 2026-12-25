@@ -535,6 +535,13 @@ def くちばしキャノン_end_heating(battle: Battle, ctx: EventContext, valu
 
 
 def こだわり_restrict_commands(battle: Battle, ctx: EventContext, value: Any) -> HandlerReturn:
+    """こだわり状態: 固定された技だけを選択可能にする。
+
+    マジックルーム・ぶきよう等で持ち物が無効の間は、固定を残したまま制限しない。
+    持ち物なしの場合は制限する（持ち物が未公開の観測盤面など、状態だけを直接付与した場合）。
+    """
+    if not ctx.source.item.enabled:
+        return HandlerReturn(value=value)
     return restrict_commands(battle, ctx, value, name="こだわり")
 
 

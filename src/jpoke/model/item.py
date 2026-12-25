@@ -46,6 +46,10 @@ class Item(GameEffect):
         """きのみかどうかを判定する。"""
         return self.name.endswith("のみ")
 
+    def is_choice(self) -> bool:
+        """こだわり系（使った技に固定される道具）かどうかを、有効・無効によらず判定する。"""
+        return self.base_name in ("こだわりスカーフ", "こだわりハチマキ", "こだわりメガネ")
+
     @property
     def mega_evol_before(self) -> PokemonName | None:
         """メガシンカ前のポケモンの名前を返すプロパティ。

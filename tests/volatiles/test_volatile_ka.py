@@ -492,6 +492,138 @@ def test_こだわり_固定技のPPが0だとわるあがきになる():
     assert commands == [Command.STRUGGLE]
 
 
+def _選べる技(battle, player_idx=0):
+    """選択できる技コマンドの index 一覧。"""
+    with battle.phase_context("action"):
+        return [c.index for c in battle.available_commands(battle.players[player_idx]) if c.is_regular_move]
+
+
+@pytest.mark.parametrize("foe_item, foe_move", [
+    ("", "はたきおとす"),
+    ("", "どろぼう"),
+    ("", "ふしょくガス"),
+    ("たべのこし", "トリック"),
+])
+def test_こだわり_持ち物がこだわり系でなくなると解除(foe_item, foe_move):
+    """こだわり: 失い方を問わず、持ち物がこだわり系でなくなると全技を選べる"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", item_name="こだわりスカーフ", move_names=["たいあたり", "なきごえ"])],
+        team1=[Pokemon("カビゴン", item_name=foe_item, move_names=[foe_move])],
+        accuracy=100,
+    )
+    mon = battle.actives[0]
+    t.run_move(battle, 0)
+    assert _選べる技(battle) == [0]
+    t.run_move(battle, 1)
+    assert mon.item.name == foe_item
+    assert not mon.has_volatile("こだわり")
+    assert _選べる技(battle) == [0, 1]
+
+
+def test_こだわり_なげつけるで持ち物を投げると残らない():
+    """こだわり: なげつけるで自分のこだわり系を失った場合も固定されない"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", item_name="こだわりスカーフ", move_names=["なげつける", "なきごえ"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    t.run_move(battle, 0)
+    assert not battle.actives[0].has_item()
+    assert not battle.actives[0].has_volatile("こだわり")
+
+
+def test_こだわり_別のこだわり系に替わると固定が残る():
+    """こだわり: 相手のトリックで別のこだわり系に替わっても、固定された技は変わらない"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", item_name="こだわりスカーフ", move_names=["たいあたり", "なきごえ"])],
+        team1=[Pokemon("カビゴン", item_name="こだわりメガネ", move_names=["トリック"])],
+        accuracy=100,
+    )
+    t.run_move(battle, 0)
+    t.run_move(battle, 1)
+    assert battle.actives[0].item.name == "こだわりメガネ"
+    assert battle.actives[0].volatiles["こだわり"].move_name == "たいあたり"
+    assert _選べる技(battle) == [0]
+
+
+def test_こだわり_行動前に持ち物を失ったターンの技では固定されない():
+    """こだわり: 先にはたきおとすを受けると、同じターンに後から出した技で固定し直されない"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", item_name="こだわりハチマキ", move_names=["たいあたり", "なきごえ"])],
+        team1=[Pokemon("マニューラ", move_names=["はたきおとす"])],
+        volatile0={"こだわり": 1},
+        accuracy=100,
+    )
+    mon = battle.actives[0]
+    mon.volatiles["こだわり"].move_name = "たいあたり"
+    battle.step()
+    assert mon.moves[0].pp < mon.moves[0].data.pp  # 予約した技は出ている
+    assert not mon.has_volatile("こだわり")
+    assert _選べる技(battle) == [0, 1]
+
+
+@pytest.mark.parametrize("reason", ["マジックルーム", "ぶきよう"])
+def test_こだわり_持ち物が無効の間は働かず有効に戻ると働く(reason):
+    """こだわり: 持ち物が無効の間は固定が残ったまま全技を選べ、有効に戻ると再び固定される"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", item_name="こだわりスカーフ", move_names=["たいあたり", "なきごえ"])],
+        team1=[Pokemon("カビゴン")],
+        accuracy=100,
+    )
+    mon = battle.actives[0]
+    t.run_move(battle, 0)
+    battle.add_item_disabled_reason(mon, reason)
+    assert mon.has_volatile("こだわり")
+    assert _選べる技(battle) == [0, 1]
+    battle.remove_item_disabled_reason(mon, reason)
+    assert _選べる技(battle) == [0]
+
+
+def test_こだわり_持ち物が無効の間に失っても解除():
+    """こだわり: ぶきよう等で無効の持ち物を失った場合も、固定は残らない"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", item_name="こだわりスカーフ", move_names=["たいあたり"])],
+        team1=[Pokemon("カビゴン", move_names=["はたきおとす"])],
+        accuracy=100,
+    )
+    mon = battle.actives[0]
+    t.run_move(battle, 0)
+    battle.add_item_disabled_reason(mon, "ぶきよう")
+    t.run_move(battle, 1)
+    assert not mon.has_item()
+    assert not mon.has_volatile("こだわり")
+
+
+def test_こだわり_持ち物なしで直接付与しても残り後から持ち物に合わせる():
+    """こだわり: 盤面の再現で持ち物が未確定のまま付与でき、こだわり系を設定すれば残り、別の持ち物なら解除"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", move_names=["たいあたり", "なきごえ"])],
+        team1=[Pokemon("カビゴン")],
+    )
+    mon = battle.actives[0]
+    assert battle.set_volatile(mon, "こだわり", move_name="なきごえ")
+    battle.set_item(mon, "")
+    assert _選べる技(battle) == [1]
+    battle.set_item(mon, "こだわりスカーフ")
+    assert _選べる技(battle) == [1]
+    battle.set_item(mon, "たべのこし")
+    assert not mon.has_volatile("こだわり")
+
+
+def test_こだわり_解除してもごりむちゅうの固定は残る():
+    """こだわり: 持ち物を失っても、特性ごりむちゅうによる固定は続く"""
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", ability_name="ごりむちゅう", item_name="こだわりハチマキ",
+                       move_names=["たいあたり", "なきごえ"])],
+        team1=[Pokemon("カビゴン", move_names=["はたきおとす"])],
+        accuracy=100,
+    )
+    t.run_move(battle, 0)
+    t.run_move(battle, 1)
+    assert not battle.actives[0].has_volatile("こだわり")
+    assert _選べる技(battle) == [0]
+
+
 def test_こらえる_ターン終了後にvolatileが解除される():
     """こらえる: ターン終了後にこらえる揮発状態が解除される"""
     battle = t.start_battle(
