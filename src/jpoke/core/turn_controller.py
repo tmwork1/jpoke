@@ -47,6 +47,8 @@ class TurnController:
         new = cls.__new__(cls)
         memo[id(self)] = new
         fast_copy(self, new, keys_to_deepcopy=[])
+        # 抑制区間を閉じる処理は複製元にしか無いので、複製先は区間の外から始める
+        new._deferred_flush_depth = 0
         return new
 
     def update_reference(self, battle: Battle):

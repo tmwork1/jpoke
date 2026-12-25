@@ -15,6 +15,7 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 ## 変更履歴
 
+- [ ] 2026-12-25 fix/copy-mid-move: `core/battle.py` `_clone` / `core/move_executor.py` `finish_suspended_moves` / `core/turn_controller.py` `__deepcopy__`: 技の途中で作った複製・観測では、実行中の技を後始末 (技ハンドラの解除、ON_END_MOVE・ON_TEARDOWN_MOVE、行動済みの記録、run_move の深さ) してから渡し、勝敗ログの抑制区間も閉じる (fast-jpoke は fix/foe-inactive で対応済み。未 merge)
 - [x] 2026-12-25 feature/bot-feedback-state: 公開 API の拡張（既定の挙動は不変）: `set_ailment(elapsed_turns=)`（ねむりは残りを条件つきで抽選、`force` は同名でも値を渡せば入れ直す）、`set_volatile(move_name=, hp=, bind_damage_ratio=)`、`activate_side_field(amount=)`、`set_last_move`。→ fast-jpoke sync/state (2928957) で反映
 - [x] 2026-12-25 feature/bot-feedback-types: `まもる系_連続使用失敗チェック` を `まもる系_失敗チェック` に改名し、相手の行動が残っていないとき（`Query.has_pending_action_at`）も失敗にした fast-jpoke b3c3f09（sync/types）で反映
 - [x] 2026-12-25 feature/bot-feedback-types: へんげんじざい・リベロ: ソウルビートの HP 不足を `ソウルビート_check_hp`（ON_TRY_MOVE_1 の 30）へ分離、`ポルターガイスト_check_item` を ON_TRY_MOVE_1 の 30 へ、ゴースト以外が使うのろいの対象を使用者自身に変更 fast-jpoke b3c3f09（sync/types）で反映
