@@ -165,6 +165,12 @@ class ItemManager:
                 payload=ItemPayload(item=lost_item_name)
             )
 
+        # こだわりによる技の固定は、持ち物がこだわり系でなくなった時点で解ける
+        # （別のこだわり系に替わった場合は残る）。元の持ち物が無効化されていても
+        # 解く必要があるため、持ち物のハンドラではなくここで行う
+        if not mon.item.is_choice():
+            self.battle.volatile_manager.remove(mon, "こだわり")
+
         if is_active and name:
             mon.item.register_handlers(self._events, mon)
             self._events.emit(Event.ON_ITEM_GAINED, ctx)
