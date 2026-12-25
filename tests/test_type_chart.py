@@ -67,3 +67,9 @@ def test_get_type_effectiveness_複合タイプの0_25倍():
 def test_get_type_effectiveness_複合タイプの4倍():
     # いわ技はほのお・ひこうどちらにも2倍のため合計4倍
     assert get_type_effectiveness("いわ", ["ほのお", "ひこう"]) == 4.0
+
+
+def test_かくとうの半減相性():
+    """かくとうは どく・ひこう・エスパー・むし・フェアリー に0.5倍"""
+    halved = {d for d, v in TYPE_MODIFIER["かくとう"].items() if v == 0.5}
+    assert halved == {"どく", "ひこう", "エスパー", "むし", "フェアリー"}
