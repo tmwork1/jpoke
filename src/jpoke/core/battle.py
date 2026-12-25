@@ -505,6 +505,9 @@ class Battle:
         # 実際に自身の `_run_end_phase()` を通過するときに改めて正しく設定させる。
         new.late_field_activation = False
 
+        # 技の途中で作った複製では、その技をここで終わらせる（複製先で続きは実行されない）
+        new.move_executor.finish_suspended_moves()
+
         return new
 
     def _init_clone_runtime(

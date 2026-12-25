@@ -3,6 +3,7 @@
 技の発動、命中判定、ダメージ適用などの処理を担当。
 """
 from __future__ import annotations
+from copy import copy, deepcopy
 from typing import TYPE_CHECKING, cast
 if TYPE_CHECKING:
     from jpoke.core import Battle, EventManager
@@ -66,6 +67,10 @@ class MoveExecutor:
         # 深度が1（トップレベル実行）のときのみ selected_move_name を更新する。
         self._run_move_depth: int = 0
 
+        # 実行中の run_move の (登録時の攻撃側, コンテキスト)。ネストの外側から順に並ぶ。
+        # 盤面の複製先で技の後始末をするために使う（`finish_suspended_moves` 参照）。
+        self._running_moves: list[tuple[Pokemon, AttackContext]] = []
+
     def reset_monitoring_flags(self):
         """技実行のモニタリング用フラグをリセットする。"""
         self.accuracy = None
@@ -84,6 +89,15 @@ class MoveExecutor:
         new = cls.__new__(cls)
         memo[id(self)] = new
         fast_copy(self, new, keys_to_deepcopy=[])
+        # ポケモンと技は PlayerState と共に複製済みなので memo から複製先を引く
+        # （わるあがき等の一時的な技だけここで複製する）
+        new._running_moves = []
+        for attacker, ctx in self._running_moves:
+            new_ctx = copy(ctx)
+            new_ctx.attacker = memo[id(ctx.attacker)]
+            new_ctx.defender = memo[id(ctx.defender)]
+            new_ctx.move = deepcopy(ctx.move, memo)
+            new._running_moves.append((memo[id(attacker)], new_ctx))
         return new
 
     def update_reference(self, battle: Battle):
@@ -327,6 +341,7 @@ class MoveExecutor:
 
         # run_moveのネスト呼び出し深度を記録する（ねごと・さいはい等のサブ技実行検出用）
         self._run_move_depth += 1
+        self._running_moves.append((attacker, ctx))
         try:
             # メガソーラー等、技のタイプ・分類解決に影響する実行環境を先に適用する。
             # 行動成功判定より前に適用しても、finally の TEARDOWN で必ず解除される。
@@ -366,43 +381,59 @@ class MoveExecutor:
                 self._execute_move(ctx)
 
         finally:
-            self._run_move_depth -= 1
+            self._finish_move()
 
-            # 技の状態をリセットする（タイプや威力の変更を元に戻す）
-            ctx.move.reset()
+    def finish_suspended_moves(self) -> None:
+        """実行中だった技を、ネストの内側から順に後始末して終わらせる。
 
-            # 今回の行動が総合的に成功したかを記録する（やけっぱち・じだんだ用）
-            # マジックコート等でctx.attackerが入れ替わる場合があるため、
-            # 実際に行動したポケモン（引数のattacker）に対して記録する
-            overall_success = (
-                self.action_success is not False
-                and self.move_success is not False
-                and self.move_applied is not False
-                and not self.move_missed
-            )
-            attacker.failed_or_immobile_last_turn = not overall_success
+        盤面の複製先で呼ぶ。技の途中（強制交代で出たポケモンのききかいひの交代先を
+        方策関数に問い合わせるとき等）に作られた複製では、複製元の `run_move` の
+        残りが実行されない。後始末をしないと、技のハンドラ（主体の照合をしない）が
+        登録されたまま残り、以後の別の技でもその効果が発動してしまう。
+        """
+        while self._running_moves:
+            self._finish_move()
 
-            # 場に出てから一度でも行動したことを記録する（であいがしら用）
-            # であいがしら自身の成否判定（ON_TRY_MOVE_1）はこの行動の途中で行われるため、
-            # 今回の行動を「行動済み」として反映するのはここ（行動完了後）でよい。
-            attacker.acted_since_switch_in = True
+    def _finish_move(self) -> None:
+        """最も内側の `run_move` の後始末をする。"""
+        attacker, ctx = self._running_moves.pop()
+        self._run_move_depth -= 1
 
-            # ユーザーがbattle.step()実行後に技の成否を確認できるようプレイヤー状態へ記録する
-            self.battle.state(self.battle.index_of_mon(attacker)).last_move_succeeded = overall_success
+        # 技の状態をリセットする（タイプや威力の変更を元に戻す）
+        ctx.move.reset()
 
-            # 技を実際に使う終了時の副作用を適用する
-            self._events.emit(Event.ON_END_MOVE, ctx)
+        # 今回の行動が総合的に成功したかを記録する（やけっぱち・じだんだ用）
+        # マジックコート等でctx.attackerが入れ替わる場合があるため、
+        # 実際に行動したポケモン（引数のattacker）に対して記録する
+        overall_success = (
+            self.action_success is not False
+            and self.move_success is not False
+            and self.move_applied is not False
+            and not self.move_missed
+        )
+        attacker.failed_or_immobile_last_turn = not overall_success
 
-            # 問い合わせでも必要な技実行環境を解除する。未適用でも安全である。
-            self._events.emit(Event.ON_TEARDOWN_MOVE, ctx)
+        # 場に出てから一度でも行動したことを記録する（であいがしら用）
+        # であいがしら自身の成否判定（ON_TRY_MOVE_1）はこの行動の途中で行われるため、
+        # 今回の行動を「行動済み」として反映するのはここ（行動完了後）でよい。
+        attacker.acted_since_switch_in = True
 
-            # 技のハンドラを解除
-            # マジックコート・マジックミラー等でctx.attackerが入れ替わる場合があるため、
-            # register_handlers時と同じ主体（引数のattacker）を指定して解除する
-            # （324行目付近の同種コメント参照）。ctx.attackerのまま解除すると
-            # 登録時と異なる主体でoff()を呼ぶことになり、登録済みハンドラが
-            # 削除されずに残り続けて後続ターンで誤発動する不具合が生じる。
-            ctx.move.unregister_handlers(self._events, attacker)
+        # ユーザーがbattle.step()実行後に技の成否を確認できるようプレイヤー状態へ記録する
+        self.battle.state(self.battle.index_of_mon(attacker)).last_move_succeeded = overall_success
+
+        # 技を実際に使う終了時の副作用を適用する
+        self._events.emit(Event.ON_END_MOVE, ctx)
+
+        # 問い合わせでも必要な技実行環境を解除する。未適用でも安全である。
+        self._events.emit(Event.ON_TEARDOWN_MOVE, ctx)
+
+        # 技のハンドラを解除
+        # マジックコート・マジックミラー等でctx.attackerが入れ替わる場合があるため、
+        # register_handlers時と同じ主体（引数のattacker）を指定して解除する
+        # （324行目付近の同種コメント参照）。ctx.attackerのまま解除すると
+        # 登録時と異なる主体でoff()を呼ぶことになり、登録済みハンドラが
+        # 削除されずに残り続けて後続ターンで誤発動する不具合が生じる。
+        ctx.move.unregister_handlers(self._events, attacker)
 
     def _check_hit_by_type(self, ctx: AttackContext) -> bool:
         """タイプ相性によって技が有効かを判定する。"""
