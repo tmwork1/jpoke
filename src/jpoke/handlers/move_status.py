@@ -1535,6 +1535,9 @@ def たくわえる_apply(battle: Battle, ctx: AttackContext, value: Any) -> Han
         battle.volatile_manager.apply(mon, "たくわえる", count=1)
     else:
         mon.volatiles["たくわえる"].count = (mon.volatiles["たくわえる"].count or 0) + 1
+    # 上限等で変わらなかった分は、はきだす・のみこむで戻さない
+    v = mon.volatiles["たくわえる"]
+    v.missed_boosts = (v.missed_boosts[0] + ("def" not in result), v.missed_boosts[1] + ("spd" not in result))
     return HandlerReturn(value=result)
 
 
@@ -2329,8 +2332,8 @@ def のみこむ_apply(battle: Battle, ctx: AttackContext, value: Any) -> Handle
     # 回復量: 1回=1/4, 2回=1/2, 3回=全回復
     _heal_ratio: dict[int, float] = {1: 1 / 4, 2: 1 / 2, 3: 1.0}
     battle.modify_hp(mon, r=_heal_ratio.get(min(count, 3), 1 / 4))
-    # たくわえた回数分だけランクを戻す
-    battle.modify_stats(mon, {"def": -count, "spd": -count}, source=mon)
+    # たくわえるで実際に変わった分だけランクを戻す
+    battle.modify_stats(mon, mon.volatiles["たくわえる"].stockpile_revert(), source=mon)
     # volatile 削除
     battle.volatile_manager.remove(mon, "たくわえる")
     return HandlerReturn(value=value)

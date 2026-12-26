@@ -2659,8 +2659,8 @@ def はきだす_apply_after(battle: Battle, ctx: AttackContext, value: Any) -> 
     count = mon.volatiles["たくわえる"].count or 0
     if count == 0:
         return HandlerReturn(value=value)
-    # ランクをたくわえた回数分だけ逆方向へ
-    battle.modify_stats(mon, {"def": -count, "spd": -count}, source=mon)
+    # たくわえるで実際に変わった分だけランクを戻す
+    battle.modify_stats(mon, mon.volatiles["たくわえる"].stockpile_revert(), source=mon)
     battle.volatile_manager.remove(mon, "たくわえる")
     return HandlerReturn(value=value)
 

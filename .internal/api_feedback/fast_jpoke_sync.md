@@ -15,6 +15,7 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 ## 変更履歴
 
+- [ ] 2026-12-26 fix/stockpile-revert: `Volatile.missed_boosts` を追加し、はきだす・のみこむ (リーサル計算の はきだす も) は たくわえる で実際に変わった分だけランクを戻す (`Volatile.stockpile_revert`)
 - [x] 2026-12-26 feature/times-hit: `Pokemon.times_hit` (switch スコープ。攻撃技を受けた回数) と `Battle.set_times_hit` / `get_times_hit` を追加、ふんどのこぶしの威力をこの回数で決める (ON_CALC_POWER_MODIFIER → ON_MODIFY_BASE_POWER、最大350)、へんしんは回数もコピー。おはかまいりは延べ回数 (`total_fainted_count`) で決める (下限はいまひんしの控えの数、最大100回) → fast-jpoke 9dfc73b (master b336ead) で反映済み
 - [x] 2026-12-26 feature/bot-feedback-ability-count: 公開 API `Battle.set_ability_count` / `get_ability_count` / `set_fainted_count` / `get_fainted_count` を追加（スロースタートの経過、そうだいしょうの補正率と延べ回数。イベント・ログなし）、`core/observation_builder.py` `_mask_ability`: 未公開の特性のカウントを引き継ぐ → fast-jpoke 7c04821 で反映済み (固定シナリオ `setup_ability_count_*`、途中盤面のファジング)
 - [x] 2026-12-26 fix/perish-count: `handlers/move_status.py` `ほろびのうた_apply` / `handlers/ability.py` `ほろびのボディ_apply_perish_song_on_contact`: 付与の count を 3 → 4 (使ったターンを含め4回目のターン終了でひんし。`set_volatile` の count の意味は不変)
