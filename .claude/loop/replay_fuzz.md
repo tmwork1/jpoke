@@ -38,7 +38,7 @@
 
 ```json
 {
-  "worktree": "C:\\Users\\tmtmh\\Documents\\pokemon\\jpoke-loop\\replay_fuzz",
+  "worktree": "{ROOT}\\.claude\\worktrees\\loop\\replay_fuzz",
   "next_seed": 0,
   "total_battles": 0,
   "batch_size": 200,

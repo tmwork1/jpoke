@@ -43,7 +43,7 @@
 ```json
 {
   "active_mode": "random",
-  "worktree": "C:\\Users\\tmtmh\\Documents\\pokemon\\jpoke-loop\\fuzz",
+  "worktree": "{ROOT}\\.claude\\worktrees\\loop\\fuzz",
   "modes": {
     "random": {
       "player": "random",

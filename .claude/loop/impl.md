@@ -36,7 +36,7 @@
     "impl_extra":         "",
     "review_extra":       "",
     "planning_slots_max": 1,
-    "worktree_base":      "{ROOTの親}\\jpoke-loop\\impl"
+    "worktree_base":      "{ROOT}\\.claude\\worktrees\\loop\\impl"
   },
   "plan_queue":          ["..."],
   "impl_queue":          ["..."],
@@ -49,7 +49,7 @@
 }
 ```
 
-`{ROOTの親}` は `$ROOT`（プロジェクトルート、§共通1 参照）の親ディレクトリ。初回状態ファイル
+`{ROOT}` は `$ROOT`（プロジェクトルート、§共通1 参照）。初回状態ファイル
 作成時に実際の絶対パスへ置き換える（他端末の具体例をそのままコピーしない）。
 
 - `review_queue`: impl 完了・review-test 待ちの件 / `review_in_progress`: review-test が background 実行中の件（同時1件まで）。
@@ -248,7 +248,7 @@ jpoke {config.category} 計画書作成タスク: {entry}
     "progress_file": ".internal/progress/move.md", "test_files": ["tests/test_move.py"],
     "impl_extra": "- data/move.py の MoveData に技が未登録なら追加する", "review_extra": "",
     "planning_slots_max": 2,
-    "worktree_base": "{ROOTの親}\\jpoke-loop\\impl"
+    "worktree_base": "{ROOT}\\.claude\\worktrees\\loop\\impl"
   },
   "plan_queue": ["からをやぶる", "ガードシェア"], "impl_queue": ["いばる"],
   "review_queue": ["あくまのキッス"], "review_in_progress": ["あくび"],

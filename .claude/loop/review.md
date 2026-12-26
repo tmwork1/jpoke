@@ -35,7 +35,7 @@ review エージェントが並列にレビュー・修正する。`loop/review/
     "review_dir":  ".internal/review/moves/",
     "test_files":  ["tests/moves_status/"],
     "parallel_max": 3,
-    "worktree_base": "{ROOTの親}\\jpoke-loop\\review"
+    "worktree_base": "{ROOT}\\.claude\\worktrees\\loop\\review"
   },
   "review_queue": ["..."],
   "in_progress":  [],
@@ -46,7 +46,7 @@ review エージェントが並列にレビュー・修正する。`loop/review/
 }
 ```
 
-`{ROOTの親}` は `$ROOT`（プロジェクトルート、§共通1 参照）の親ディレクトリ。初回状態ファイル
+`{ROOT}` は `$ROOT`（プロジェクトルート、§共通1 参照）。初回状態ファイル
 作成時に実際の絶対パスへ置き換える（他端末の具体例をそのままコピーしない）。
 
 `in_progress` の要素は `{"name": "...", "slot": N, "branch": "loop/review/{name}"}` 形式のオブジェクト。
@@ -235,7 +235,7 @@ jpoke {config.category} 再レビュータスク: {entry}
     "spec_dir": ".internal/spec/moves/", "plan_dir": ".internal/plan/moves",
     "progress_file": ".internal/progress/move.md", "review_dir": ".internal/review/moves/",
     "test_files": ["tests/moves_status/"], "parallel_max": 3,
-    "worktree_base": "{ROOTの親}\\jpoke-loop\\review"
+    "worktree_base": "{ROOT}\\.claude\\worktrees\\loop\\review"
   },
   "review_queue": ["いえき", "いばる", "うたう"],
   "in_progress": [], "completed": ["あくび"], "failed": [],

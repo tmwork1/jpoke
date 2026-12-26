@@ -55,7 +55,7 @@
 
 ```json
 {
-  "worktree": "{ROOTの親}\\jpoke-loop\\api",
+  "worktree": "{ROOT}\\.claude\\worktrees\\loop\\api",
   "round": 5,
   "pending_findings": [
     {"id": "r5-1", "source": "developer", "summary": "一言要約", "detail": "該当ファイル:行、根拠、対応案"}
@@ -70,7 +70,7 @@
 }
 ```
 
-`{ROOTの親}` は `$ROOT`（プロジェクトルート、§共通1 参照）の親ディレクトリ。初回状態ファイル
+`{ROOT}` は `$ROOT`（プロジェクトルート、§共通1 参照）。初回状態ファイル
 作成時に実際の絶対パスへ置き換える（他端末の具体例をそのままコピーしない）。
 
 - `round`: 現在処理中（未処理なら次に開始する）のラウンド番号。初回起動時は
@@ -402,7 +402,7 @@ impl エージェントが jpoke API改善指摘（第{round}ラウンド、{fin
 
 ```json
 {
-  "worktree": "{ROOTの親}\\jpoke-loop\\api",
+  "worktree": "{ROOT}\\.claude\\worktrees\\loop\\api",
   "round": 5,
   "pending_findings": [
     {"id": "r5-2", "source": "beginner", "summary": "◯◯の引数名が分かりにくい", "detail": "..."}

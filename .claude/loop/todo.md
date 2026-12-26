@@ -14,7 +14,7 @@
     "scan_glob":     "**/*.py",  // .claude/ 除外、プロジェクト全体
     "test_files":    ["tests/"],
     "review_extra":  "",
-    "worktree":      "{ROOTの親}\\jpoke-loop\\todo"
+    "worktree":      "{ROOT}\\.claude\\worktrees\\loop\\todo"
   },
   "todo_queue": ["TODO コメントの文言をそのまま"],
   "completed":  ["..."],
@@ -23,7 +23,7 @@
 }
 ```
 
-`{ROOTの親}` は `$ROOT`（プロジェクトルート、§共通1 参照）の親ディレクトリ。初回状態ファイル
+`{ROOT}` は `$ROOT`（プロジェクトルート、§共通1 参照）。初回状態ファイル
 作成時に実際の絶対パスへ置き換える（他端末の具体例をそのままコピーしない）。
 
 `todo_queue` の各エントリは **TODO コメントの文言**（`# TODO: ` 以降のテキスト）。
@@ -139,7 +139,7 @@ jpoke {config.category} レビュー・テストタスク: {entry}
     "scan_glob":    "**/*.py",
     "test_files":   ["tests/test_move.py"],
     "review_extra": "",
-    "worktree":     "{ROOTの親}\\jpoke-loop\\todo"
+    "worktree":     "{ROOT}\\.claude\\worktrees\\loop\\todo"
   },
   "todo_queue": ["ひるみ確率の適用を実装する", "追加効果フラグを追加する"],
   "completed": [],

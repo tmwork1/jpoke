@@ -32,7 +32,7 @@
 
 ```json
 {
-  "worktree": "{ROOTの親}\\jpoke-loop\\flaky",
+  "worktree": "{ROOT}\\.claude\\worktrees\\loop\\flaky",
   "isolate_reruns": 100,
   "extra_fullsuite_reruns": 5,
   "verify_reruns": 100,
@@ -45,7 +45,7 @@
 }
 ```
 
-`{ROOTの親}` は `$ROOT`（プロジェクトルート、§共通1 参照）の親ディレクトリ。初回状態ファイル
+`{ROOT}` は `$ROOT`（プロジェクトルート、§共通1 参照）。初回状態ファイル
 作成時に実際の絶対パスへ置き換える（他端末の具体例をそのままコピーしない）。
 
 - `total_runs`: これまでに完走したフルスイート実行の累計回数（呼び出しをまたいで単調増加）。
