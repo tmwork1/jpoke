@@ -15,7 +15,7 @@ fast-jpoke (`../fast-jpoke`) は jpoke を Rust へ移植したもの。jpoke �
 
 ## 変更履歴
 
-- [ ] 2026-12-26 fix/perish-count: `handlers/move_status.py` `ほろびのうた_apply` / `handlers/ability.py` `ほろびのボディ_apply_perish_song_on_contact`: 付与の count を 3 → 4 (使ったターンを含め4回目のターン終了でひんし。`set_volatile` の count の意味は不変)
+- [x] 2026-12-26 fix/perish-count: `handlers/move_status.py` `ほろびのうた_apply` / `handlers/ability.py` `ほろびのボディ_apply_perish_song_on_contact`: 付与の count を 3 → 4 (使ったターンを含め4回目のターン終了でひんし。`set_volatile` の count の意味は不変)
 - [x] 2026-12-26 fix/choice-lock-item-lost: `core/item_manager.py` `ItemManager._change_item`: 新しい持ち物がこだわり系（`Item.is_choice`）でなければ揮発状態「こだわり」を外す（ログは持ち物の増減の直後、ハンドラ登録・ON_ITEM_GAINED の前）。`handlers/volatile.py` `こだわり_restrict_commands`: 持ち物が無効の間は制限しない
 - [ ] 2026-12-25 fix/copy-mid-move: `core/battle.py` `_clone` / `core/move_executor.py` `finish_suspended_moves` / `core/turn_controller.py` `__deepcopy__`: 技の途中で作った複製・観測では、実行中の技を後始末 (技ハンドラの解除、ON_END_MOVE・ON_TEARDOWN_MOVE、行動済みの記録、run_move の深さ) してから渡し、勝敗ログの抑制区間も閉じる (fast-jpoke は fix/foe-inactive で対応済み。未 merge)
 - [x] 2026-12-25 fix/type-chart-fighting: `data/type_chart.py` `TYPE_MODIFIER`: かくとう → どく・むし を 1.0 → 0.5
