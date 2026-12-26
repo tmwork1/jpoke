@@ -1668,6 +1668,56 @@ class Battle:
         """「特性をこの登場で使用済み」かを返す（`set_ability_activated` 参照）。"""
         return target.ability.activated_since_switch_in
 
+    def set_ability_count(self, target: Pokemon, count: int) -> None:
+        """特性が登場後に数えている値を設定する（既知の盤面の再現用）。
+
+        対象は、登場してからの経過や登場時に決まった量を持つ特性。ほかの特性では何も変わらない。
+
+        - スロースタート: 登場してから過ぎたターン終了の回数（5以上なら効果は切れている）
+        - そうだいしょう: 登場した時点で、倒れていた味方の延べ回数（威力が1回につき+10%、最大5）。
+          これから登場するポケモンの分は `set_fainted_count` で決まる
+
+        退場するか特性が変わると0から数え直す。イベントの発火・ログの記録は行わず、特性の公開状態も
+        変えない。特性を変える操作の後に呼ぶこと。
+
+        Args:
+            target: 場に出ているポケモン
+            count: 設定する値（0以上）
+
+        Raises:
+            ValueError: `target` が場に出ていない、または `count` が負の場合
+        """
+        self._require_active(target, "特性のカウント")
+        if count < 0:
+            raise ValueError(f"特性のカウントは0以上で指定してください: {count}")
+        target.ability.count = min(count, 5) if target.ability.base_name == "そうだいしょう" else count
+
+    def get_ability_count(self, target: Pokemon) -> int:
+        """特性が登場後に数えている値を返す（`set_ability_count` 参照）。"""
+        return target.ability.count
+
+    def set_fainted_count(self, player: Player, count: int) -> None:
+        """この戦闘で `player` 側のポケモンがひんしになった延べ回数を設定する（既知の盤面の再現用）。
+
+        これから登場するそうだいしょうの威力が決まる。HPを直接0にして盤面を作ると、この回数は
+        増えないため別に渡す。すでに場に出ているポケモンの補正（`set_ability_count`）は変えない。
+        イベントの発火・ログの記録は行わない。
+
+        Args:
+            player: 対象のプレイヤー
+            count: 延べ回数（0以上。復活したポケモンが再びひんしになった分も数える）
+
+        Raises:
+            ValueError: `count` が負の場合
+        """
+        if count < 0:
+            raise ValueError(f"ひんしの回数は0以上で指定してください: {count}")
+        self.state(self.index_of(player)).total_fainted_count = count
+
+    def get_fainted_count(self, player: Player) -> int:
+        """この戦闘で `player` 側のポケモンがひんしになった延べ回数を返す。"""
+        return self.state(self.index_of(player)).total_fainted_count
+
     def set_last_move(self, target: Pokemon, name: MoveName | None, succeeded: bool = True) -> None:
         """この登場で最後に行った行動を設定する（既知の盤面の再現用）。
 
