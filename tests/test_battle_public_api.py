@@ -184,6 +184,60 @@ def test_set_ability_activated_使用済みにするとへんげんじざいが�
     assert not battle.get_ability_activated(mon)
 
 
+@pytest.mark.parametrize("open_sheet", [True, False])
+def test_set_ability_count_そうだいしょうは威力だけ変わり交代で延べ回数から決め直す(open_sheet: bool):
+    battle = t.start_battle(
+        team0=[Pokemon("ドドゲザン", ability_name="そうだいしょう", move_names=["ドゲザン"]), Pokemon("カビゴン")],
+        team1=[Pokemon("カビゴン")], open_sheet=open_sheet)
+    player, mon = battle.players[0], battle.actives[0]
+    before, n_logs = battle.calc_damages(mon, battle.actives[1], "ドゲザン"), len(battle.event_logger.logs)
+
+    battle.set_ability_count(mon, 2)
+    battle.set_fainted_count(player, 1)
+
+    assert (battle.get_ability_count(mon), battle.get_fainted_count(player)) == (2, 1)
+    assert len(battle.event_logger.logs) == n_logs
+    assert 1.15 < battle.calc_damages(mon, battle.actives[1], "ドゲザン")[0] / before[0] < 1.25
+    seen = battle.build_observation(battle.players[1])
+    assert seen.get_ability_count(seen.actives[0]) == 2       # 相手の観測にも引き継ぐ
+    t.run_switch(battle, 0, 1)
+    t.run_switch(battle, 0, 0)
+    assert battle.get_ability_count(mon) == 1
+
+
+def test_set_ability_count_スロースタートは残りのターンだけ続く():
+    battle = t.start_battle(
+        team0=[Pokemon("レジギガス", ability_name="スロースタート"), Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
+    mon = battle.actives[0]
+    slow = battle.speed_calculator.calc_effective_speed(mon)
+
+    battle.set_ability_count(mon, 4)
+
+    assert battle.speed_calculator.calc_effective_speed(mon) == slow
+    t.end_turn(battle)
+    assert battle.speed_calculator.calc_effective_speed(mon) > slow
+    t.run_switch(battle, 0, 1)
+    t.run_switch(battle, 0, 0)
+    assert (battle.get_ability_count(mon), battle.speed_calculator.calc_effective_speed(mon)) == (0, slow)
+
+
+def test_特性のカウントとひんしの回数は控えや負の値を受け付けない():
+    battle = t.start_battle(team0=[Pokemon("カビゴン"), Pokemon("ドドゲザン", ability_name="そうだいしょう")], team1=[Pokemon("カビゴン")])
+    player = battle.players[0]
+
+    with pytest.raises(ValueError):
+        battle.set_ability_count(battle.get_team(player)[1], 1)
+    with pytest.raises(ValueError):
+        battle.set_ability_count(battle.actives[0], -1)
+    with pytest.raises(ValueError):
+        battle.set_fainted_count(player, -1)
+
+    battle.set_ability_count(battle.actives[0], 9)
+    battle.set_fainted_count(player, 7)
+    t.run_switch(battle, 0, 1)
+    assert battle.get_ability_count(battle.actives[0]) == 5
+
+
 def test_set_ailment_forceで入れた状態異常はターン末に働き空文字列で消せる():
     battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
     mon = battle.actives[0]
