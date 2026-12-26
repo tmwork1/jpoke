@@ -874,8 +874,8 @@ def はきだす_reset_stockpile(battle: Battle, ctx: LethalContext, hp_dist: St
     count = volatile.count or 0
     if count == 0:
         return hp_dist
-    mon.boosts["def"] = clamp_stats(mon.boosts["def"] - count)
-    mon.boosts["spd"] = clamp_stats(mon.boosts["spd"] - count)
+    for stat, change in volatile.stockpile_revert().items():
+        mon.boosts[stat] = clamp_stats(mon.boosts[stat] + change)
     del mon.volatiles["たくわえる"]
     return hp_dist
 

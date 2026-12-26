@@ -24,6 +24,25 @@ def test_たくわえる_N回使用でカウントがNになる(count):
     assert attacker.boosts["spd"] == count
 
 
+@pytest.mark.parametrize("ability, before, after", [
+    ("あついしぼう", {"def": 6}, {"def": 6, "spd": 0}),       # 上限で上がらなかった ぼうぎょ は下がらない
+    ("あついしぼう", {"def": 5}, {"def": 5, "spd": 0}),       # 2回のうち1回だけ上がった
+    ("あまのじゃく", {"def": -6}, {"def": -6, "spd": 0}),
+    ("たんじゅん", {}, {"def": 0, "spd": 0}),
+])
+@pytest.mark.parametrize("move", ["はきだす", "のみこむ"])
+def test_たくわえる_実際に変わった分だけランクが戻る(move: str, ability: str, before: dict, after: dict):
+    battle = t.start_battle(
+        team0=[Pokemon("カビゴン", ability_name=ability, move_names=["たくわえる", move])],
+        team1=[Pokemon("カビゴン")], accuracy=100)
+    mon = battle.actives[0]
+    battle.set_boosts(mon, before)
+    for index in (0, 0, 1):
+        t.run_move(battle, 0, index)
+    assert {k: mon.boosts[k] for k in ("def", "spd")} == after
+    assert not mon.has_volatile("たくわえる")
+
+
 def test_たくわえる_カウント3で失敗する():
     """たくわえる: たくわえカウントがすでに3なら失敗する"""
     battle = t.start_battle(

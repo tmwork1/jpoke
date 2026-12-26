@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from jpoke.data.volatile import VolatileData
 
-from jpoke.types import VolatileName, MoveName
+from jpoke.types import VolatileName, MoveName, Stat
 from jpoke.data.volatile import VOLATILES
 
 from .effect import GameEffect
@@ -43,8 +43,15 @@ class Volatile(GameEffect):
         self.move_name: MoveName | Literal[""] = move_name
         self.hp: int = hp
         self.bind_damage_ratio: float = bind_damage_ratio  # バインドのダメージ比率
+        # たくわえる: 使ったのにランクが変わらなかった回数（ぼうぎょ, とくぼう）
+        self.missed_boosts: tuple[int, int] = (0, 0)
 
         self.data: VolatileData  # type hint
+
+    def stockpile_revert(self) -> dict[Stat, int]:
+        """たくわえる状態が解けるときに戻す、ぼうぎょ・とくぼうのランク変化量（実際に変わった回数分）を返す。"""
+        count, (missed_def, missed_spd) = self.count or 0, self.missed_boosts
+        return {"def": -max(0, count - missed_def), "spd": -max(0, count - missed_spd)}
 
     def tick(self):
         """揮発性状態のターン経過処理を行う"""
