@@ -238,6 +238,23 @@ def test_特性のカウントとひんしの回数は控えや負の値を受�
     assert battle.get_ability_count(battle.actives[0]) == 5
 
 
+def test_set_times_hitは観測に引き継ぎへんしんで写り控えや負の値を受け付けない():
+    battle = t.start_battle(
+        team0=[Pokemon("メタモン", move_names=["へんしん"]), Pokemon("ピカチュウ")],
+        team1=[Pokemon("コノヨザル", move_names=["ふんどのこぶし"])])
+    n_logs = len(battle.event_logger.logs)
+    battle.set_times_hit(battle.actives[1], 3)
+    assert len(battle.event_logger.logs) == n_logs
+    seen = battle.build_observation(battle.players[0])
+    assert seen.get_times_hit(seen.actives[1]) == 3
+    t.run_move(battle, 0)
+    assert battle.get_times_hit(battle.actives[0]) == 3
+    with pytest.raises(ValueError):
+        battle.set_times_hit(battle.get_team(battle.players[0])[1], 1)
+    with pytest.raises(ValueError):
+        battle.set_times_hit(battle.actives[0], -1)
+
+
 def test_set_ailment_forceで入れた状態異常はターン末に働き空文字列で消せる():
     battle = t.start_battle(team0=[Pokemon("カビゴン")], team1=[Pokemon("カビゴン")])
     mon = battle.actives[0]

@@ -438,7 +438,7 @@ def アイスフェイス_block_physical(battle: Battle, ctx: AttackContext, val
     if ctx.move.category != "physical" or ctx.defender.name != EISCUE_ICE:
         return HandlerReturn(value=value)
     ctx.defender.set_form(EISCUE_NICE)
-    ctx.defender.hits_taken += 1
+    ctx.defender.count_hit()
     _announce_ability_triggered(battle, ctx.defender)
     return HandlerReturn(value=0)
 
@@ -3458,7 +3458,7 @@ def ばけのかわ_block_damage(battle: Battle, ctx: AttackContext, value: int)
     """
     battle.add_ability_disabled_reason(ctx.defender, "consumed")
     battle.modify_hp(ctx.defender, r=-1/8)
-    ctx.defender.hits_taken += 1
+    ctx.defender.count_hit()
     _announce_ability_triggered(battle, ctx.defender)
     return HandlerReturn(value=0)
 

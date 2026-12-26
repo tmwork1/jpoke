@@ -734,7 +734,7 @@ class MoveExecutor:
                     self._events.emit(Event.ON_MOVE_KO, ctx, actual_damage)
                 return
 
-            ctx.defender.hits_taken += 1
+            ctx.defender.count_hit()
             # カウンター・ミラーコートは「最後に受けた1回分」のダメージを参照するため、
             # 連続技で複数回ヒットした場合も合算せず直近のヒット量で上書きする。
             # 技のカテゴリは run_move 実行時に既に確定済み（ctx.move.category）のため、

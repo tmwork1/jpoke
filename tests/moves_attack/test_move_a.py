@@ -2625,6 +2625,18 @@ def test_おはかまいり_味方ひんし2のとき威力150():
     assert battle.damage_calculator.final_power == 150
 
 
+def test_おはかまいり_復活しても延べ回数で威力が決まる():
+    """おはかまいり: ひんしの味方がいなくても、これまでにひんしになった回数だけ威力が上がる。"""
+    battle = t.start_battle(
+        team0=[Pokemon("ゲンガー", move_names=["おはかまいり"]), Pokemon("カビゴン")],
+        team1=[Pokemon("ゲンガー")],
+        accuracy=100,
+    )
+    battle.set_fainted_count(battle.players[0], 2)
+    t.run_move(battle, 0)
+    assert battle.damage_calculator.final_power == 150
+
+
 def test_オーバードライブ_PPが12():
     """オーバードライブ: champions側のPP変換によりPPは12（本家Gen9基準は10）。"""
     battle = t.start_battle(
