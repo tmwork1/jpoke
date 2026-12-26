@@ -2612,7 +2612,7 @@ def test_ほたるび_自分対象のためまもるで防がれない():
 
 
 def test_ほろびのうた_3ターン後に瀕死になる():
-    """ほろびのうた: count=3 から3ターン経過するとひんしになる"""
+    """ほろびのうた: 使ったターンの終了時に残り3となり、4回目のターン終了でひんしになる"""
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", move_names=["ほろびのうた"])],
         team1=[Pokemon("カビゴン")],
@@ -2621,11 +2621,10 @@ def test_ほろびのうた_3ターン後に瀕死になる():
     attacker = battle.actives[0]
     t.run_move(battle, 0)
 
-    t.end_turn(battle)
-    assert attacker.alive
-
-    t.end_turn(battle)
-    assert attacker.alive
+    for remaining in (3, 2, 1):
+        t.end_turn(battle)
+        assert attacker.alive
+        assert attacker.volatiles["ほろびのうた"].count == remaining
 
     t.end_turn(battle)
     assert attacker.fainted
@@ -2692,7 +2691,7 @@ def test_ほろびのうた_みがわりを貫通して付与される():
 
 
 def test_ほろびのうた_使用者と相手にvolatileが付与される():
-    """ほろびのうた: 使用者・相手ともに count=3 の volatile が付与される"""
+    """ほろびのうた: 使用者・相手ともに count=4 の volatile が付与される"""
     battle = t.start_battle(
         team0=[Pokemon("ピカチュウ", move_names=["ほろびのうた"])],
         team1=[Pokemon("カビゴン")],
@@ -2703,9 +2702,9 @@ def test_ほろびのうた_使用者と相手にvolatileが付与される():
     t.run_move(battle, 0)
 
     assert attacker.has_volatile("ほろびのうた")
-    assert attacker.volatiles["ほろびのうた"].count == 3
+    assert attacker.volatiles["ほろびのうた"].count == 4
     assert defender.has_volatile("ほろびのうた")
-    assert defender.volatiles["ほろびのうた"].count == 3
+    assert defender.volatiles["ほろびのうた"].count == 4
 
 
 def test_ほろびのうた_全員すでに状態なら失敗():

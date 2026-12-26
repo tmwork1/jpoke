@@ -2821,7 +2821,9 @@ def ほたるび_boost_attacker_spa(battle: Battle, ctx: AttackContext, value: A
 
 
 def ほろびのうた_apply(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
-    """ほろびのうたの効果: 場の全ポケモンにほろびのうた状態を付与する（count=3）。
+    """ほろびのうたの効果: 場の全ポケモンにほろびのうた状態を付与する（count=4）。
+
+    使ったターンの終了時に残り3となり、4回目のターン終了でひんしになる。
 
     使用者自身も対象になる。音技のためみがわりを貫通する。
     すでにほろびのうた状態のポケモンには付与されない（volatile_manager.apply が False を返す）。
@@ -2838,7 +2840,7 @@ def ほろびのうた_apply(battle: Battle, ctx: AttackContext, value: Any) -> 
         if battle.volatile_manager.apply(
             mon,
             "ほろびのうた",
-            count=3,
+            count=4,
             source=ctx.attacker,
         ):
             triggered = True
