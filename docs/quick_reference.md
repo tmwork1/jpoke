@@ -210,6 +210,8 @@ power = battle.calc_move_power(attacker, defender, "けたぐり")
 | `get_ability_count(target)` | 上の値を返す |
 | `set_fainted_count(player, count)` | その側のポケモンがひんしになった延べ回数を設定する（これから登場するそうだいしょうの威力が決まる）。場に出ている個体の補正は変えない。負の値は `ValueError` |
 | `get_fainted_count(player)` | 上の回数を返す |
+| `set_times_hit(target, count)` | この登場で攻撃技を受けた回数を設定する（ふんどのこぶしの威力が1回につき+50、最大350）。連続技は当たった回数だけ数え、みがわりが受けた分は数えない。イベント・ログなし。退場すると0に戻る。場に出ていない・負の値は `ValueError` |
+| `get_times_hit(target)` | 上の回数を返す |
 | `set_last_move(target, name, succeeded=True)` | この登場で最後に行った行動を設定する。まもる系・みちづれの連続使用、アンコール・かなしばり・うらみの対象、であいがしら・ねこだまし等の判定が、実際に使った後と同じになる。`name=None` は技を出していない（`succeeded=True` なら登場後に未行動、`False` なら動けなかっただけ）。イベント・ログ・PPの消費なし。場に出ていない対象・不明な技は `ValueError` |
 | `set_ailment(target, name, count=None, source=None, overwrite=True, force=False, elapsed_turns=None)` | 状態異常を直接付与する。既定では既存の状態異常があれば上書きするが、タイプ免疫（ほのおタイプへの「やけど」等）やON_BEFORE_APPLY_AILMENT（不眠等の特性による無効化）の判定は通常の付与と同様に行う（これらで阻まれると戻り値`False`で付与されない）。`overwrite=False` にすると既に状態異常があるだけで付与に失敗する。`force=True` は無効化の判定・イベント・ログなしでそのまま差し替える（`name=""` で解除）。`elapsed_turns` は経過ターン数（もうどく: ダメージを受けた回数、ねむり: 減ったカウント、こおり: 動けなかった回数）。ねむりで `count`（残り）を省くと、その経過でまだ眠っていることを条件に抽選する（3以上は `ValueError`）。`force=True` では `count` か `elapsed_turns` を渡せば同じ状態異常も入れ直す |
 | `set_volatile(target, name, count=None, source=None, *, move_name="", hp=0, bind_damage_ratio=1/8)` | 揮発性状態（やどりぎのタネ等）を直接付与する（既に同じ揮発性状態がある場合は失敗）。`move_name` はアンコール・かなしばり等の対象の技、`hp` はみがわりの残りHP、`bind_damage_ratio` はバインドのダメージの割合（しめつけバンドなら 1/6）。バインド等を「かけた側」は常に場の相手で、その相手が場を離れると解除される |
@@ -252,6 +254,7 @@ battle.set_type_override(mon, ["こおり"])              # へんげんじざ�
 battle.set_ability_activated(mon)                      # この登場では、もう発動しない
 battle.set_ability_count(foe, 2)                       # スロースタートは残り3ターン / そうだいしょうは威力1.2倍
 battle.set_fainted_count(player, 1)                    # 控えのそうだいしょうが登場すると威力1.1倍
+battle.set_times_hit(foe, 3)                           # ふんどのこぶしは威力200
 battle.set_ailment(foe, "もうどく", force=True, elapsed_turns=2)   # 2回ダメージを受けた後（次は3/16）
 battle.set_last_move(mon, "まもる")                    # 前のターンにまもるが成功している
 battle.activate_side_field(player, "ねがいごと", 1, amount=90)     # このターンの終了時に90回復する

@@ -143,52 +143,54 @@ def test_ふくろだたき_選出3体健康ならば3ヒット():
     assert hit_count == 3
 
 
-def test_ふんどのこぶし_仲間0体ひんしで威力50():
-    """ふんどのこぶし: 選出全員健康のとき威力は基礎値50のまま。"""
-    battle = t.start_battle(
-        team0=[
-            Pokemon("ゲンガー", move_names=["ふんどのこぶし"]),
-            Pokemon("ピカチュウ"),
-            Pokemon("カビゴン"),
-        ],
-        team1=[Pokemon("ピカチュウ")],
+def _ふんどのこぶし_battle(foe_moves: list[str], foe: str = "カビゴン"):
+    return t.start_battle(
+        team0=[Pokemon("カビゴン", move_names=["ふんどのこぶし", "みがわり"]), Pokemon("ピカチュウ")],
+        team1=[Pokemon(foe, move_names=foe_moves)],
         accuracy=100,
     )
+
+
+@pytest.mark.parametrize("count, power", [(0, 50), (1, 100), (5, 300), (6, 350), (9, 350)])
+def test_ふんどのこぶし_受けた回数1回ごとに威力が50上がり350で止まる(count: int, power: int):
+    battle = _ふんどのこぶし_battle(["はねる"], foe="ピカチュウ")
+    battle.set_times_hit(battle.actives[0], count)
+    battle.get_team(battle.players[0])[1].hp = 0   # 味方のひんしは関係しない
     t.run_move(battle, 0)
-    assert battle.damage_calculator.final_power == 50
+    assert battle.damage_calculator.final_power == power
 
 
-def test_ふんどのこぶし_仲間1体ひんしで威力100():
-    """ふんどのこぶし: 選出1体ひんしのとき威力は100（基礎値+50）。"""
-    battle = t.start_battle(
-        team0=[
-            Pokemon("ゲンガー", move_names=["ふんどのこぶし"]),
-            Pokemon("ピカチュウ"),
-            Pokemon("カビゴン"),
-        ],
-        team1=[Pokemon("ピカチュウ")],
-        accuracy=100,
-    )
-    player = battle.players[0]
-    battle.player_states[player].bench[0].hp = 0  # 控え1体をひんし状態にする
-    t.run_move(battle, 0)
-    assert battle.damage_calculator.final_power == 100
+def test_ふんどのこぶし_連続技は当たった回数だけ数えターンをまたいで残り交代で0に戻る():
+    battle = _ふんどのこぶし_battle(["ダブルアタック", "たいあたり"])
+    mon = battle.actives[0]
+    t.run_move(battle, 1)
+    t.end_turn(battle)
+    t.run_move(battle, 1, 1)
+    assert mon.times_hit == 3
+    t.run_switch(battle, 0, 1)
+    t.run_switch(battle, 0, 0)
+    assert mon.times_hit == 0
 
 
-def test_ふんどのこぶし_仲間2体ひんしで威力150():
-    """ふんどのこぶし: 選出2体ひんしのとき威力は150（基礎値+100）。"""
-    battle = t.start_battle(
-        team0=[
-            Pokemon("ゲンガー", move_names=["ふんどのこぶし"]),
-            Pokemon("ピカチュウ"),
-            Pokemon("カビゴン"),
-        ],
-        team1=[Pokemon("ピカチュウ")],
-        accuracy=100,
-    )
-    player = battle.players[0]
-    bench = battle.player_states[player].bench
-    bench[0].hp = 0  # 控え1体目をひんし状態にする
-    bench[1].hp = 0  # 控え2体目をひんし状態にする
-    t.run_move(battle, 0)
-    assert battle.damage_calculator.final_power == 150
+def test_ふんどのこぶし_みがわりが受けた攻撃は数えない():
+    battle = _ふんどのこぶし_battle(["たいあたり"])
+    t.run_move(battle, 0, 1)
+    assert battle.actives[0].has_volatile("みがわり")
+    t.run_move(battle, 1)
+    assert battle.actives[0].times_hit == 0
+
+
+def test_ふんどのこぶし_ダメージ0のみねうちも数える():
+    battle = _ふんどのこぶし_battle(["みねうち"])
+    battle.actives[0].hp = 1
+    t.run_move(battle, 1)
+    assert (battle.actives[0].hp, battle.actives[0].times_hit) == (1, 1)
+
+
+def test_ふんどのこぶし_反動ダメージは数えない():
+    battle = _ふんどのこぶし_battle(["すてみタックル"])
+    t.run_move(battle, 1)
+    assert [m.times_hit for m in battle.actives] == [1, 0]
+    assert battle.actives[1].hits_taken == 1       # ダメおし等が見る値は従来どおり
+
+

@@ -559,14 +559,14 @@ def おどろかす_apply_flinch(battle: Battle, ctx: AttackContext, value: Any)
 def おはかまいり_calc_power(battle: Battle, ctx: AttackContext, value: int) -> HandlerReturn:
     """おはかまいり（ON_MODIFY_BASE_POWER）: ひんしになった味方の数に応じて基礎威力が増加する。
 
-    基本威力 50 に対して (1 + ひんし味方数) 倍。
-    ひんし味方数は控えポケモン（bench）のうちひんしのもの。
-    場に出ている自分自身はひんしでないため bench に含まれない。
+    基本威力 50 に対して (1 + ひんし回数) 倍（最大100回）。
+    回数はこの戦闘で自分側がひんしになった延べ回数で、復活しても減らない（使用者自身の分も含む）。
+    HPを直接0にして作った盤面では延べ回数が増えないため、いまひんしの控えの数を下限とする。
     """
     seat = battle.index_of_mon(ctx.attacker)
     state = battle.state(seat)
-    fainted_count = sum(1 for p in state.bench if p.fainted)
-    return HandlerReturn(value=value * (1 + fainted_count))
+    fainted_count = max(state.total_fainted_count, sum(1 for p in state.bench if p.fainted))
+    return HandlerReturn(value=value * (1 + min(fainted_count, 100)))
 
 
 def オーバーヒート_lower_attacker_spa(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -3163,11 +3163,11 @@ def ふんか_calc_power(battle: Battle, ctx: AttackContext, value: int) -> Hand
 
 
 def ふんどのこぶし_calc_power(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
-    """ふんどのこぶし: 倒れた選出ポケモン数だけ威力が+50される。"""
-    seat = battle.index_of_mon(ctx.attacker)
-    state = battle.state(seat)
-    fainted = sum(1 for mon in state.selection if not mon.alive)
-    return HandlerReturn(value=value * (1 + fainted))
+    """ふんどのこぶし（ON_MODIFY_BASE_POWER）: 使用者が攻撃技を受けた回数1回ごとに基礎威力が50上がる（最大350）。
+
+    回数の数え方は `Pokemon.times_hit` を参照。
+    """
+    return HandlerReturn(value=min(value + 50 * ctx.attacker.times_hit, 350))
 
 
 def Vジェネレート_lower_attacker_def_spd_spe(battle: Battle, ctx: AttackContext, value: Any) -> HandlerReturn:
@@ -3444,7 +3444,7 @@ def みねうち_modify_damage(battle: Battle, ctx: AttackContext, value: Any) -
     「攻撃を無効化した」扱いにはならない（きあいパンチ不発の対象）。
     """
     if ctx.defender.hp <= 1:
-        ctx.defender.hits_taken += 1
+        ctx.defender.count_hit()
         return HandlerReturn(value=0)
     return HandlerReturn(value=min(value, ctx.defender.hp - 1))
 

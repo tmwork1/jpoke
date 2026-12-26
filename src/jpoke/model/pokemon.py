@@ -267,6 +267,25 @@ class Pokemon:
         self.memory["turn"]["hits_taken"] = value
 
     @property
+    def times_hit(self) -> int:
+        """この登場で攻撃技を受けた回数（ふんどのこぶし用）。
+
+        連続技は当たった回数だけ数え、ばけのかわ・こらえる等でダメージが0になった攻撃も数える。
+        みがわりが受けた攻撃、反動・こんらんの自傷・状態異常・天候などのダメージは数えない。
+        退場すると0に戻る（ポケモンチャンピオンズの仕様。SVでは退場しても残る）。へんしんは回数もコピーする。
+        """
+        return self.memory["switch"].get("times_hit", 0)
+
+    @times_hit.setter
+    def times_hit(self, value: int):
+        self.memory["switch"]["times_hit"] = value
+
+    def count_hit(self):
+        """攻撃技を1回受けたことを数える（`hits_taken` と `times_hit`）。"""
+        self.hits_taken += 1
+        self.times_hit += 1
+
+    @property
     def last_damage_taken(self) -> dict[str, Any]:
         """今ターン最後に受けたダメージ情報（damage: 量, category: "physical"/"special"/None）。"""
         return self.memory["turn"].setdefault("last_damage_taken", {"damage": 0, "category": None})

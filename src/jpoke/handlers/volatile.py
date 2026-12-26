@@ -555,7 +555,7 @@ def こらえる_endure(battle: Battle, ctx: EventContext, value: int) -> Handle
     mon = ctx.defender
     if value >= mon.hp:
         if mon.hp <= 1:
-            mon.hits_taken += 1
+            mon.count_hit()
         value = mon.hp - 1
     return HandlerReturn(value=value)
 

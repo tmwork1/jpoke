@@ -1718,6 +1718,28 @@ class Battle:
         """この戦闘で `player` 側のポケモンがひんしになった延べ回数を返す。"""
         return self.state(self.index_of(player)).total_fainted_count
 
+    def set_times_hit(self, target: Pokemon, count: int) -> None:
+        """この登場で攻撃技を受けた回数を設定する（既知の盤面の再現用）。
+
+        ふんどのこぶしの威力（1回につき+50、最大350）が決まる。数え方は `Pokemon.times_hit` を参照。
+        退場すると0に戻る。イベントの発火・ログの記録は行わない。
+
+        Args:
+            target: 場に出ているポケモン
+            count: 回数（0以上）
+
+        Raises:
+            ValueError: `target` が場に出ていない、または `count` が負の場合
+        """
+        self._require_active(target, "攻撃を受けた回数")
+        if count < 0:
+            raise ValueError(f"攻撃を受けた回数は0以上で指定してください: {count}")
+        target.times_hit = count
+
+    def get_times_hit(self, target: Pokemon) -> int:
+        """この登場で攻撃技を受けた回数を返す（`set_times_hit` 参照）。"""
+        return target.times_hit
+
     def set_last_move(self, target: Pokemon, name: MoveName | None, succeeded: bool = True) -> None:
         """この登場で最後に行った行動を設定する（既知の盤面の再現用）。
 
@@ -1761,7 +1783,7 @@ class Battle:
         """source を target の姿にコピーする（へんしん・かわりもの共有API）。
 
         コピーするもの: 見た目・タイプ・特性・技（PPは一律5。元の技の最大PPが1の場合のみ1）・
-        実数値ステータス（HPを除く）・能力ランク補正・性別・体重。
+        実数値ステータス（HPを除く）・能力ランク補正・性別・体重・攻撃を受けた回数。
         種族（source.data）自体・HP・レベル・性格・個体値・アイテム・状態異常は変更しない。
 
         Note:
@@ -1807,6 +1829,7 @@ class Battle:
         for idx in range(1, 6):
             source.set_raw_stat(idx, target.get_raw_stat(idx))
         source.boosts = dict(target.boosts)
+        source.times_hit = target.times_hit
 
         self.volatile_manager.apply(source, "へんしん")
 
