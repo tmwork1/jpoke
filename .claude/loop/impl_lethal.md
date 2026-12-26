@@ -23,7 +23,7 @@
     "spec_hint":      ".internal/spec/ 以下の仕様書を参照",
     "test_files":     ["tests/test_lethal.py"],
     "progress_files": [".internal/progress/item.md", ".internal/progress/ability.md", "..."],
-    "worktree":       "{ROOTの親}\\jpoke-loop\\impl_lethal"
+    "worktree":       "{ROOT}\\.claude\\worktrees\\loop\\impl_lethal"
   },
   "completed": [{"name": "...", "type": "item|ability|ailment|volatile|global_field|move"}],
   "failed":    [{"name": "...", "type": "..."}],
@@ -31,7 +31,7 @@
 }
 ```
 
-`{ROOTの親}` は `$ROOT`（プロジェクトルート、§共通1 参照）の親ディレクトリ。初回状態ファイル
+`{ROOT}` は `$ROOT`（プロジェクトルート、§共通1 参照）。初回状態ファイル
 作成時に実際の絶対パスへ置き換える（他端末の具体例をそのままコピーしない）。
 
 `pending_main_merges`: 前回 main 反映（PR マージ）以降にコミットが成立した件数。「main への反映」

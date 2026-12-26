@@ -66,7 +66,7 @@ signature が「バトルレポート作成時点」ではなく「impl によ�
 
 ```json
 {
-  "worktree": "C:\\Users\\tmtmh\\Documents\\pokemon\\jpoke-loop\\fuzz_log",
+  "worktree": "{ROOT}\\.claude\\worktrees\\loop\\fuzz_log",
   "next_seed": 0,
   "total_battles": 0,
   "batch_size": 20,
