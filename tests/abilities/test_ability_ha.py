@@ -3742,8 +3742,8 @@ def test_ほろびのボディ_みがわりで防いだときは発動しない(
 
 
 def test_ほろびのボディ_付与されたほろびのうたは3ターン後に両者瀕死になる():
-    """ほろびのボディで付与されるほろびのうたはcount=3で、ほろびのうた技で
-    付与した場合と同様に3ターン経過すると瀕死になる。"""
+    """ほろびのボディで付与されるほろびのうたはcount=4で、ほろびのうた技で
+    付与した場合と同様に4回目のターン終了で瀕死になる。"""
     battle = t.start_battle(
         team0=[Pokemon("カビゴン", ability_name="ほろびのボディ")],
         team1=[Pokemon("ピカチュウ", move_names=["たいあたり"])],
@@ -3751,11 +3751,15 @@ def test_ほろびのボディ_付与されたほろびのうたは3ターン後
     defender, attacker = battle.actives
     t.run_move(battle, 1)
 
-    assert defender.volatiles["ほろびのうた"].count == 3
-    assert attacker.volatiles["ほろびのうた"].count == 3
+    assert defender.volatiles["ほろびのうた"].count == 4
+    assert attacker.volatiles["ほろびのうた"].count == 4
 
     t.end_turn(battle)
     t.end_turn(battle)
+    t.end_turn(battle)
+    assert defender.volatiles["ほろびのうた"].count == 1
+    assert attacker.alive
+
     t.end_turn(battle)
 
     assert defender.fainted
